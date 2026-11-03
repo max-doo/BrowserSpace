@@ -92,6 +92,8 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
         await enqueue(() =>
           service.openApp(windowId, action.appId!, result.previewUrl),
         );
+      } else if (action.method === "APP_STOP") {
+        await enqueue(() => service.closeApp(windowId, action.appId!));
       }
       changed();
       return result;

@@ -475,25 +475,31 @@
 
     /* Plus Button */
     .add-ws-btn {
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      border: 1px dashed var(--border-strong);
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-sm);
+      border: none;
       background: transparent;
-      color: var(--text-muted);
+      color: var(--text-primary);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       flex-shrink: 0;
-      transition: all 0.2s ease;
+      transition: all 0.15s ease;
       margin-left: 2px;
     }
-
+    .add-ws-btn svg {
+      stroke-width: 2.4px;
+    }
     .add-ws-btn:hover {
-      border-color: var(--text-primary);
+      border: none;
       color: var(--text-primary);
       background: var(--surface-hover);
+    }
+    .add-ws-btn:active {
+      transform: scale(0.92);
+      background: var(--surface-active);
     }
 
     /* Local Apps Secondary Pill */
@@ -889,7 +895,7 @@
         </button>
 
         <button class="add-ws-btn" title="新建工作区">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
             <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
           </svg>
         </button>

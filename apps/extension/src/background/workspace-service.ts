@@ -450,6 +450,16 @@ export class WorkspaceService {
     const session = await this.session();
     return Object.entries(session.opened).some(([key, id]) => key.startsWith(`${windowId}:app:`) && id === tabId);
   }
+  async closeApp(windowId: number, appId: string) {
+    const session = await this.session();
+    const key = `${windowId}:app:${appId}`;
+    const tabId = session.opened[key];
+    if (tabId === undefined) return;
+    const tabs = await this.api.tabs.query({ windowId });
+    if (tabs.some((tab) => tab.id === tabId)) await this.api.tabs.remove(tabId);
+    delete session.opened[key];
+    await this.api.storage.session.set({ runtime: session });
+  }
   async openApp(windowId: number, appId: string, url: string) {
     validUrl(url);
     const session = await this.session();

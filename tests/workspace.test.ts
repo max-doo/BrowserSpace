@@ -459,6 +459,24 @@ describe("工作区持久化和分组", () => {
     appTab = (await f.service.view(1)).tabs.find((tab) => tab.appId === "app-1")!;
     expect(appTab.url).toBe("http://127.0.0.1:5174/");
   });
+  it("停止应用时关闭当前窗口关联页面，保留其他应用和窗口，并允许重新打开", async () => {
+    const f = fixture();
+    await f.service.openApp(1, "app-1", "http://127.0.0.1:5173/");
+    await f.service.openApp(1, "app-2", "http://127.0.0.1:5175/");
+    await f.service.openApp(2, "app-1", "http://127.0.0.1:5173/");
+    const tab = (await f.service.view(1)).tabs.find((tab) => tab.appId === "app-1")!;
+    await f.service.closeApp(1, "app-1");
+    expect(f.tabs.some((item) => item.id === tab.id)).toBe(false);
+    expect((await f.service.view(1)).tabs.some((tab) => tab.appId === "app-2")).toBe(true);
+    expect((await f.service.view(2)).tabs.some((tab) => tab.appId === "app-1")).toBe(true);
+    await f.service.closeApp(1, "app-1");
+    await f.service.openApp(1, "app-1", "http://127.0.0.1:5173/");
+    const reopened = (await f.service.view(1)).tabs.find((tab) => tab.appId === "app-1")!;
+    expect(reopened.id).not.toBe(tab.id);
+    await f.api.tabs.remove(reopened.id);
+    await f.service.closeApp(1, "app-1");
+    expect(await f.service.isAppTab(1, reopened.id)).toBe(false);
+  });
   it("固定标签和其他窗口拒绝加入，手工取消分组后不残留关联", async () => {
     const f = fixture(),
       id = (await f.service.view(1)).activeId;

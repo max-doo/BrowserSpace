@@ -252,6 +252,8 @@ export default function App() {
   const [dropPosition, setDropPosition] = useState<{ id: string; after: boolean }>();
   const previousActive = useRef<string | undefined>(undefined);
   const workspaceListRef = useRef<HTMLDivElement>(null);
+  const workspaceNavRef = useRef<HTMLElement>(null);
+  const [workspaceOutline, setWorkspaceOutline] = useState("");
   const [workspaceOverflow, setWorkspaceOverflow] = useState({ left: false, right: false });
   const updateWorkspaceOverflow = useCallback(() => {
     const list = workspaceListRef.current;
@@ -260,8 +262,37 @@ export default function App() {
       left: list.scrollLeft > 1,
       right: list.scrollLeft + list.clientWidth < list.scrollWidth - 1,
     });
+    const nav = workspaceNavRef.current;
+    if (!nav) return;
+    const bounds = nav.getBoundingClientRect();
+    const bottom = bounds.height - 1;
+    const active = list.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
+    const baseline = `M 0 ${bottom} H ${bounds.width}`;
+    if (!active) {
+      setWorkspaceOutline(baseline);
+      return;
+    }
+    const tab = active.getBoundingClientRect();
+    const viewport = list.getBoundingClientRect();
+    if (tab.right <= viewport.left || tab.left >= viewport.right) {
+      setWorkspaceOutline(baseline);
+      return;
+    }
+    const left = Math.max(tab.left, viewport.left) - bounds.left + 1;
+    const right = Math.min(tab.right, viewport.right) - bounds.left - 1;
+    const top = tab.top - bounds.top + 1;
+    const radius = Math.max(0, Math.min(10, (right - left) / 4, (bottom - top) / 2));
+    // One open path: every arc meets its adjoining straight line tangentially.
+    setWorkspaceOutline([
+      `M 0 ${bottom} H ${left - radius}`,
+      `A ${radius} ${radius} 0 0 0 ${left} ${bottom - radius}`,
+      `V ${top + radius} A ${radius} ${radius} 0 0 1 ${left + radius} ${top}`,
+      `H ${right - radius} A ${radius} ${radius} 0 0 1 ${right} ${top + radius}`,
+      `V ${bottom - radius} A ${radius} ${radius} 0 0 0 ${right + radius} ${bottom}`,
+      `H ${bounds.width}`,
+    ].join(" "));
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const list = workspaceListRef.current;
     if (!list) return;
     const active = list.querySelector<HTMLButtonElement>('button[aria-pressed="true"]');
@@ -274,6 +305,7 @@ export default function App() {
     updateWorkspaceOverflow();
     const observer = new ResizeObserver(updateWorkspaceOverflow);
     observer.observe(list);
+    if (workspaceNavRef.current) observer.observe(workspaceNavRef.current);
     list.querySelectorAll("button").forEach((button) => observer.observe(button));
     return () => observer.disconnect();
   }, [view?.activeId, view?.config.workspaces.length, showApps, grouped, updateWorkspaceOverflow]);
@@ -717,11 +749,11 @@ export default function App() {
                 }
                 disabled={starting.includes(app.appId)}
                 onClick={() => {
-                  if (tab && app.status === "ready") void act({ type: "TAB_FOCUS", tabId: tab.id });
+                  if (tab && app.status === "ready" && sameOrigin(tab.url, app.previewUrl)) void act({ type: "TAB_FOCUS", tabId: tab.id });
                   else void appAction(app, "APP_START");
                 }}
               >
-                {(tab || app.previewUrl) && <span className={`row-icon${!tab ? " is-closed" : ""}`}><TabIcon
+                <span className={`row-icon${!tab ? " is-closed" : ""}`}><TabIcon
                   key={`${tab?.id ?? "closed"}:${iconRevisions[tab?.url || app.previewUrl] || 0}`}
                   src={tab?.favicon}
                   pageUrl={app.previewUrl || tab?.url}
@@ -730,7 +762,7 @@ export default function App() {
                   fallbackSrc={sameOrigin(view.iconSources[`app:${app.appId}`]?.pageUrl, app.previewUrl)
                     ? view.iconSources[`app:${app.appId}`].iconUrl : undefined}
                   revision={iconRevisions[app.previewUrl]}
-                /></span>}
+                /></span>
                 <span>{tab?.title || app.displayName}</span>
               </button>
               <div className="row-tools">
@@ -832,7 +864,8 @@ export default function App() {
   };
   return (
     <div className="panel" data-active-color={workspace?.color || "blue"} data-apps-view={grouped ? view.tabs.some((tab) => tab.active && Boolean(tab.appId)) : showApps}>
-      {!grouped && <nav className="workspace-switcher" aria-label="工作区">
+      {!grouped && <nav className="workspace-switcher" aria-label="工作区" ref={workspaceNavRef}>
+        <svg className="workspace-outline" aria-hidden="true"><path d={workspaceOutline} /></svg>
         <div className={`workspace-list-wrap${workspaceOverflow.left ? " overflow-left" : ""}${workspaceOverflow.right ? " overflow-right" : ""}`}>
         <div className="workspace-list" ref={workspaceListRef} onScroll={updateWorkspaceOverflow}>
         {view.config.workspaces.map((w) => (
@@ -878,7 +911,7 @@ export default function App() {
           aria-label="新建工作区"
           onClick={() => setEditor({ kind: "workspace" })}
         >
-          <Icon name="plus" size={15} strokeWidth={2.2} />
+          <Icon name="plus" size={17} strokeWidth={2.4} />
         </button>
         <button
           className="local-apps-pill"
@@ -1233,8 +1266,8 @@ function AppEditor({
   > = {
     vite: {
       executable: "npm.cmd",
-      args: '["run","dev","--","--host","127.0.0.1","--port","5173"]',
-      url: "",
+      args: '["run","dev","--","--host","127.0.0.1","--port","5173","--strictPort"]',
+      url: "http://127.0.0.1:5173",
     },
     next: {
       executable: "npm.cmd",
@@ -1347,6 +1380,7 @@ function AppEditor({
           defaultValue={config?.previewUrl || selected?.url}
         />
       </label>
+      <p className="muted">同时运行的应用请使用不同的访问地址端口，并与启动参数保持一致。包含前后端的项目还需分别配置端口。</p>
       <details>
         <summary>启动选项</summary>
         <label>
