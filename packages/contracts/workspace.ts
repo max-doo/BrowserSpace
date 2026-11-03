@@ -1,0 +1,325 @@
+export const colors = [
+  "blue",
+  "green",
+  "orange",
+  "purple",
+  "pink",
+  "cyan",
+  "red",
+  "yellow",
+  "grey",
+] as const;
+export type Color = (typeof colors)[number];
+export type Workspace = {
+  id: string;
+  name: string;
+  color: Color;
+  createdAt: string;
+};
+export type Shortcut = {
+  id: string;
+  workspaceId: string;
+  name: string;
+  url: string;
+};
+export type Settings = { autoGroup: boolean; mode: "groups" | "windows" };
+export type Config = {
+  version: 1;
+  workspaces: Workspace[];
+  shortcuts: Shortcut[];
+  apps: { appId: string; workspaceId: string }[];
+  settings: Settings;
+};
+export type Tab = {
+  id: number;
+  title: string;
+  url: string;
+  favicon?: string;
+  active: boolean;
+  loading: boolean;
+  pinned: boolean;
+  workspaceId?: string;
+  groupId: number;
+  appId?: string;
+};
+export type View = {
+  config: Config;
+  activeId: string;
+  windowId: number;
+  tabs: Tab[];
+  unboundGroups: { id: number; title: string; color: Color; tabCount: number }[];
+};
+export type AppConfig = {
+  appId: string;
+  displayName: string;
+  workingDirectory: string;
+  executable: string;
+  arguments: string[];
+  previewUrl: string;
+  healthUrl: string;
+  startupTimeoutMs: number;
+  environment?: Record<string, string>;
+  approvedByUser: boolean;
+};
+export type AppInfo = {
+  appId: string;
+  displayName: string;
+  previewUrl: string;
+  status: "stopped" | "starting" | "ready" | "failed" | "port_conflict";
+  managedByHost: boolean;
+  error?: string;
+};
+export type Action =
+  | { type: "VIEW" }
+  | { type: "WORKSPACE_SAVE"; id?: string; name: string; color: Color }
+  | { type: "WORKSPACE_REMOVE"; id: string; closeTabs: boolean }
+  | { type: "WORKSPACE_ACTIVATE"; id: string }
+  | { type: "WORKSPACE_REORDER"; ids: string[] }
+  | { type: "TAB_ADD"; workspaceId: string; tabId?: number }
+  | { type: "TAB_MOVE_WORKSPACE"; workspaceId: string; sourceWorkspaceId: string; tabId: number }
+  | { type: "TAB_FOCUS"; tabId: number }
+  | { type: "TAB_REMOVE"; tabId: number; close: boolean }
+  | { type: "TAB_MOVE"; tabId: number; index: number }
+  | { type: "GROUP_ADOPT"; workspaceId: string; groupId: number }
+  | { type: "GROUP_IMPORT"; groupId: number }
+  | {
+      type: "SHORTCUT_SAVE";
+      workspaceId: string;
+      name: string;
+      url: string;
+      id?: string;
+    }
+  | { type: "SHORTCUT_REMOVE"; id: string }
+  | { type: "SHORTCUT_OPEN"; id: string }
+  | { type: "WORKSPACE_RESTORE"; id: string }
+  | { type: "SETTINGS"; settings: Settings }
+  | { type: "IMPORT"; config: Config }
+  | { type: "APP_LINK"; appId: string; workspaceId: string; remove?: boolean }
+  | {
+      type: "NATIVE";
+      method:
+        | "APP_LIST"
+        | "APP_STATUS"
+        | "APP_START"
+        | "APP_STOP"
+        | "APP_LOGS"
+        | "APP_CONFIG"
+        | "APP_REGISTER"
+        | "APP_UNREGISTER";
+      appId?: string;
+      config?: AppConfig;
+      workspaceId?: string;
+    };
+
+export function validUrl(raw: string): string {
+  const url = new URL(raw);
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password
+  )
+    throw new Error("请输入 HTTP 或 HTTPS 地址");
+  return url.href;
+}
+export function validateConfig(value: unknown): Config {
+  if (!value || typeof value !== "object") throw new Error("配置文件格式错误");
+  const c = value as Config;
+  if (
+    c.version !== 1 ||
+    !Array.isArray(c.workspaces) ||
+    !c.workspaces.length ||
+    c.workspaces.length > 100 ||
+    !Array.isArray(c.shortcuts) ||
+    c.shortcuts.length > 2000 ||
+    !Array.isArray(c.apps) ||
+    c.apps.length > 500
+  )
+    throw new Error("配置文件格式错误");
+  const ids = new Set<string>();
+  const workspaces = c.workspaces.map((w) => {
+    if (
+      typeof w.id !== "string" ||
+      !w.id ||
+      w.id.length > 100 ||
+      ids.has(w.id) ||
+      typeof w.name !== "string" ||
+      !w.name.trim() ||
+      w.name.length > 60 ||
+      !colors.includes(w.color)
+    )
+      throw new Error("工作区配置无效");
+    ids.add(w.id);
+    return {
+      id: w.id,
+      name: w.name.trim(),
+      color: w.color,
+      createdAt:
+        typeof w.createdAt === "string"
+          ? w.createdAt
+          : new Date().toISOString(),
+    };
+  });
+  const shortcutIds = new Set<string>();
+  const shortcuts = c.shortcuts.map((s) => {
+    if (
+      typeof s.id !== "string" ||
+      !s.id ||
+      shortcutIds.has(s.id) ||
+      !ids.has(s.workspaceId) ||
+      typeof s.name !== "string" ||
+      !s.name.trim() ||
+      s.name.length > 200 ||
+      typeof s.url !== "string"
+    )
+      throw new Error("页面配置无效");
+    shortcutIds.add(s.id);
+    return {
+      id: s.id,
+      workspaceId: s.workspaceId,
+      name: s.name.trim(),
+      url: validUrl(s.url),
+    };
+  });
+  const appKeys = new Set<string>();
+  const apps = c.apps.map((a) => {
+    const key = `${a.workspaceId}:${a.appId}`;
+    if (
+      !ids.has(a.workspaceId) ||
+      typeof a.appId !== "string" ||
+      !/^[\w-]{1,80}$/.test(a.appId) ||
+      appKeys.has(key)
+    )
+      throw new Error("应用配置无效");
+    appKeys.add(key);
+    return { appId: a.appId, workspaceId: a.workspaceId };
+  });
+  return {
+    version: 1,
+    workspaces,
+    shortcuts,
+    apps,
+    settings: {
+      autoGroup: c.settings?.autoGroup === true,
+      mode: c.settings?.mode === "windows" ? "windows" : "groups",
+    },
+  };
+}
+
+// 消息逐动作验证，未知字段和命令不会被转发为系统操作。
+export function isAction(input: unknown): input is Action {
+  if (!input || typeof input !== "object") return false;
+  const a = input as Record<string, unknown>;
+  const str = (k: string, optional = false) =>
+    (optional && a[k] === undefined) ||
+    (typeof a[k] === "string" && (a[k] as string).length <= 8192);
+  const int = (k: string, optional = false) =>
+    (optional && a[k] === undefined) ||
+    (Number.isInteger(a[k]) && Number(a[k]) >= 0);
+  const keys: Record<string, string[]> = {
+    VIEW: [],
+    WORKSPACE_SAVE: ["id", "name", "color"],
+    WORKSPACE_REMOVE: ["id", "closeTabs"],
+    WORKSPACE_ACTIVATE: ["id"],
+    WORKSPACE_REORDER: ["ids"],
+    TAB_ADD: ["workspaceId", "tabId"],
+    TAB_MOVE_WORKSPACE: ["workspaceId", "sourceWorkspaceId", "tabId"],
+    TAB_FOCUS: ["tabId"],
+    TAB_REMOVE: ["tabId", "close"],
+    TAB_MOVE: ["tabId", "index"],
+    GROUP_ADOPT: ["workspaceId", "groupId"],
+    GROUP_IMPORT: ["groupId"],
+    SHORTCUT_SAVE: ["id", "workspaceId", "name", "url"],
+    SHORTCUT_REMOVE: ["id"],
+    SHORTCUT_OPEN: ["id"],
+    WORKSPACE_RESTORE: ["id"],
+    SETTINGS: ["settings"],
+    IMPORT: ["config"],
+    APP_LINK: ["appId", "workspaceId", "remove"],
+    NATIVE: ["method", "appId", "config", "workspaceId"],
+  };
+  if (
+    typeof a.type !== "string" ||
+    !Object.hasOwn(keys, a.type) ||
+    Object.keys(a).some(
+      (k) => k !== "type" && !keys[a.type as string].includes(k),
+    )
+  )
+    return false;
+  switch (a.type) {
+    case "VIEW":
+      return true;
+    case "WORKSPACE_SAVE":
+      return (
+        str("id", true) && str("name") && colors.includes(a.color as Color)
+      );
+    case "WORKSPACE_REMOVE":
+      return str("id") && typeof a.closeTabs === "boolean";
+    case "WORKSPACE_ACTIVATE":
+    case "SHORTCUT_REMOVE":
+    case "SHORTCUT_OPEN":
+    case "WORKSPACE_RESTORE":
+      return str("id");
+    case "WORKSPACE_REORDER":
+      return (
+        Array.isArray(a.ids) &&
+        a.ids.length <= 100 &&
+        a.ids.every((id) => typeof id === "string")
+      );
+    case "TAB_ADD":
+      return str("workspaceId") && int("tabId", true);
+    case "TAB_MOVE_WORKSPACE":
+      return str("workspaceId") && str("sourceWorkspaceId") && int("tabId");
+    case "TAB_FOCUS":
+      return int("tabId");
+    case "TAB_REMOVE":
+      return int("tabId") && typeof a.close === "boolean";
+    case "TAB_MOVE":
+      return int("tabId") && int("index");
+    case "GROUP_ADOPT":
+      return str("workspaceId") && int("groupId");
+    case "GROUP_IMPORT":
+      return int("groupId");
+    case "SHORTCUT_SAVE":
+      return str("id", true) && str("workspaceId") && str("name") && str("url");
+    case "SETTINGS":
+      return Boolean(
+        a.settings &&
+        typeof a.settings === "object" &&
+        typeof (a.settings as Settings).autoGroup === "boolean" &&
+        ["groups", "windows"].includes((a.settings as Settings).mode),
+      );
+    case "IMPORT":
+      try {
+        validateConfig(a.config);
+        return true;
+      } catch {
+        return false;
+      }
+    case "APP_LINK":
+      return (
+        str("appId") &&
+        str("workspaceId") &&
+        (a.remove === undefined || typeof a.remove === "boolean")
+      );
+    case "NATIVE":
+      return (
+        [
+          "APP_LIST",
+          "APP_STATUS",
+          "APP_START",
+          "APP_STOP",
+          "APP_LOGS",
+          "APP_CONFIG",
+          "APP_REGISTER",
+          "APP_UNREGISTER",
+        ].includes(String(a.method)) &&
+        str("appId", true) &&
+        str("workspaceId", true) &&
+        (a.method === "APP_LIST" || typeof a.appId === "string") &&
+        (a.method !== "APP_REGISTER" ||
+          Boolean(a.config && typeof a.config === "object"))
+      );
+    default:
+      return false;
+  }
+}

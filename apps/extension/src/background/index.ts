@@ -1,0 +1,235 @@
+import {
+  isAction,
+  type Action,
+  type AppInfo,
+} from "../../../../packages/contracts/workspace";
+import { WorkspaceService } from "./workspace-service";
+import { native } from "../infra/native";
+
+const service = new WorkspaceService(chrome);
+let queue: Promise<unknown> = Promise.resolve();
+const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+  const next = queue.then(task, task);
+  queue = next.catch(() => undefined);
+  return next;
+};
+const changed = () => {
+  void chrome.runtime.sendMessage({ type: "CHANGED" }).catch(() => undefined);
+};
+function configurePanel() {
+  void chrome.sidePanel
+    .setPanelBehavior({ openPanelOnActionClick: true })
+    .catch(console.error);
+}
+chrome.runtime.onInstalled.addListener(() => {
+  configurePanel();
+  void refreshMenus();
+});
+chrome.runtime.onStartup.addListener(() => {
+  configurePanel();
+  void enqueue(() => service.invalidateGroupIds()).catch(console.error);
+});
+configurePanel();
+
+chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
+  if (
+    sender.id !== chrome.runtime.id ||
+    sender.url !== chrome.runtime.getURL("sidepanel.html") ||
+    sender.tab
+  ) {
+    respond({
+      ok: false,
+      error: { code: "PERMISSION_DENIED", message: "仅允许扩展侧栏操作" },
+    });
+    return false;
+  }
+  const envelope = message as { action?: unknown; windowId?: unknown };
+  if (
+    !envelope ||
+    !isAction(envelope.action) ||
+    !Number.isInteger(envelope.windowId) ||
+    Number(envelope.windowId) < 0
+  ) {
+    respond({
+      ok: false,
+      error: { code: "INVALID_REQUEST", message: "请求无效，请重新打开侧栏" },
+    });
+    return false;
+  }
+  const action = envelope.action,
+    windowId = Number(envelope.windowId);
+  const run = async () => {
+    if (action.type === "NATIVE") {
+      if (action.method === "APP_START") {
+        const config = await enqueue(() => service.config());
+        if (
+          !action.workspaceId ||
+          !config.apps.some(
+            (a) =>
+              a.workspaceId === action.workspaceId && a.appId === action.appId,
+          )
+        )
+          throw new Error("请先将应用添加到工作区");
+      }
+      const result = await native<AppInfo>(
+        action.method,
+        action.method === "APP_REGISTER"
+          ? { config: action.config }
+          : { appId: action.appId },
+      );
+      if (action.method === "APP_START") {
+        if (result.status !== "ready" || result.appId !== action.appId)
+          throw new Error("应用尚未就绪");
+        const config = await service.config();
+        if (
+          !action.workspaceId ||
+          !config.apps.some(
+            (a) =>
+              a.workspaceId === action.workspaceId && a.appId === action.appId,
+          )
+        )
+          throw new Error("请先将应用添加到工作区");
+        await enqueue(() =>
+          service.openApp(windowId, action.appId!, result.previewUrl),
+        );
+      }
+      changed();
+      return result;
+    }
+    const result = await enqueue(() => service.execute(action, windowId));
+    if (
+      [
+        "WORKSPACE_SAVE",
+        "WORKSPACE_REMOVE",
+        "WORKSPACE_REORDER",
+        "GROUP_IMPORT",
+        "IMPORT",
+      ].includes(action.type)
+    )
+      void refreshMenus();
+    if (action.type !== "VIEW") changed();
+    return result;
+  };
+  void run().then(
+    (data) => respond({ ok: true, data }),
+    (error) =>
+      respond({
+        ok: false,
+        error: {
+          code: "ACTION_FAILED",
+          message: error instanceof Error ? error.message : "操作失败",
+        },
+      }),
+  );
+  return true;
+});
+
+// 顶层注册；Worker 重启后重新查询 Chrome 和 session，不依赖常驻缓存。
+const listen = () => changed();
+chrome.tabs?.onUpdated?.addListener(listen);
+chrome.tabs?.onRemoved?.addListener(listen);
+chrome.tabs?.onMoved?.addListener(listen);
+chrome.tabs?.onAttached?.addListener(listen);
+chrome.tabs?.onDetached?.addListener(listen);
+const syncGroup = (
+  group: chrome.tabGroups.TabGroup,
+  discover = false,
+  order = false,
+) => {
+  void enqueue(async () => {
+    await service.reconcileGroups(group.windowId);
+    return service.syncGroups(
+      group.windowId,
+      discover ? group.id : undefined,
+      order,
+      group.id,
+    );
+  })
+    .then((modified) => {
+      changed();
+      if (modified) void refreshMenus();
+    })
+    .catch(console.error);
+};
+chrome.tabGroups?.onCreated?.addListener((group) =>
+  syncGroup(group, true, true),
+);
+chrome.tabGroups?.onUpdated?.addListener((group) => syncGroup(group));
+chrome.tabGroups?.onMoved?.addListener((group) =>
+  syncGroup(group, false, true),
+);
+chrome.tabGroups?.onRemoved?.addListener((group) => syncGroup(group));
+chrome.windows?.onRemoved?.addListener(listen);
+chrome.tabs?.onActivated?.addListener((info) => {
+  void enqueue(() => service.activated(info.tabId, info.windowId))
+    .then(changed)
+    .catch(() => undefined);
+});
+chrome.tabs?.onCreated?.addListener((tab) => {
+  void enqueue(async () => {
+    const config = await service.config();
+    if (
+      config.settings.autoGroup &&
+      tab.id !== undefined &&
+      !tab.pinned &&
+      !(await service.isAppTab(tab.windowId, tab.id)) &&
+      !tab.url?.startsWith("chrome-extension:")
+    )
+      await service.add(
+        tab.windowId,
+        await service.active(tab.windowId),
+        tab.id,
+      );
+  })
+    .then(changed)
+    .catch(() => undefined);
+});
+
+async function refreshMenus() {
+  if (!chrome.contextMenus) return;
+  await enqueue(async () => {
+    const config = await service.config();
+    await chrome.contextMenus.removeAll();
+    chrome.contextMenus.create({
+      id: "workspace",
+      title: "移入工作区",
+      contexts: ["page"],
+    });
+    for (const w of config.workspaces)
+      chrome.contextMenus.create({
+        id: `workspace:${w.id}`,
+        parentId: "workspace",
+        title: w.name,
+        contexts: ["page"],
+      });
+  });
+}
+chrome.contextMenus?.onClicked.addListener((info, tab) => {
+  const id = String(info.menuItemId);
+  if (!id.startsWith("workspace:") || tab?.id === undefined) return;
+  void enqueue(() => service.add(tab.windowId, id.slice(10), tab.id!))
+    .then(changed)
+    .catch(console.error);
+});
+chrome.commands?.onCommand.addListener((command) => {
+  void enqueue(async () => {
+    const window = await chrome.windows.getLastFocused({
+      windowTypes: ["normal"],
+    });
+    if (window.id === undefined) return;
+    const view = await service.view(window.id),
+      index = view.config.workspaces.findIndex((w) => w.id === view.activeId),
+      delta = command === "next-workspace" ? 1 : -1;
+    await service.activate(
+      window.id,
+      view.config.workspaces[
+        (index + delta + view.config.workspaces.length) %
+          view.config.workspaces.length
+      ].id,
+    );
+  })
+    .then(changed)
+    .catch(console.error);
+});
+
+export type BackgroundAction = Action;

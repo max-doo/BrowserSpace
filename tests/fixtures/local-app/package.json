@@ -1,0 +1,5 @@
+{
+  "name": "workspace-host-fixture",
+  "private": true,
+  "scripts": { "dev": "vite" }
+}

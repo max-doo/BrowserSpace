@@ -1,0 +1,768 @@
+import {
+  type Action,
+  type Config,
+  type View,
+  validUrl,
+  validateConfig,
+} from "../../../../packages/contracts/workspace";
+
+type Session = {
+  bindings: { workspaceId: string; windowId: number; groupId: number }[];
+  active: Record<string, string>;
+  recent: Record<string, number>;
+  opened: Record<string, number>;
+  windows: Record<string, number>;
+};
+type GroupSnapshot = {
+  workspaceId: string;
+  groupId: number;
+  windowId: number;
+  idsValid: boolean;
+  tabs: { id: number; url: string }[];
+};
+const initialSession = (): Session => ({
+  bindings: [],
+  active: {},
+  recent: {},
+  opened: {},
+  windows: {},
+});
+export class WorkspaceService {
+  constructor(private api: typeof chrome) {}
+  async invalidateGroupIds() {
+    const snapshots = ((await this.api.storage.local.get("groupSnapshots")).groupSnapshots || []) as GroupSnapshot[];
+    await this.api.storage.local.set({ groupSnapshots: snapshots.map((s) => ({ ...s, idsValid: false })) });
+  }
+  async reconcileGroups(windowId: number) {
+    const window = await this.api.windows.get(windowId);
+    if (window.type !== "normal" || window.incognito) return false;
+    const config = await this.config();
+    const session = await this.session();
+    const snapshots = ((await this.api.storage.local.get("groupSnapshots")).groupSnapshots || []) as GroupSnapshot[];
+    const [allGroups, tabs] = await Promise.all([
+      this.api.tabGroups.query({}),
+      this.api.tabs.query({ windowId }),
+    ]);
+    session.bindings = session.bindings.filter((b) => config.workspaces.some((w) => w.id === b.workspaceId) && allGroups.some((g) => g.id === b.groupId))
+      .map((b) => ({ ...b, windowId: allGroups.find((g) => g.id === b.groupId)!.windowId }));
+    const groups = allGroups.filter((group) => group.windowId === windowId);
+    const unbound = groups.filter((group) => !session.bindings.some((binding) => binding.groupId === group.id));
+    const urlsFor = (groupId: number) => tabs.filter((tab) => tab.groupId === groupId)
+      .map((tab) => tab.pendingUrl || tab.url || "").sort();
+    const sameUrls = (left: string[], right: string[]) => left.length > 0 && left.length <= 20 &&
+      left.length === right.length && left.every((url, i) => url !== "" && url === right[i]);
+    let modified = false;
+    for (const group of unbound) {
+      const available = config.workspaces.filter((workspace) =>
+        !session.bindings.some((binding) => binding.workspaceId === workspace.id && binding.windowId === windowId),
+      );
+      const exact = snapshots.filter((snapshot) => snapshot.idsValid && snapshot.groupId === group.id &&
+        available.some((workspace) => workspace.id === snapshot.workspaceId) &&
+        snapshot.tabs?.some((old) => tabs.some((tab) => tab.groupId === group.id && tab.id === old.id && (tab.pendingUrl || tab.url) === old.url)));
+      let workspace = exact.length === 1 ? available.find((w) => w.id === exact[0].workspaceId) : undefined;
+      if (!workspace) {
+        const urls = urlsFor(group.id);
+        const matching = [...new Set(snapshots.filter((snapshot) =>
+          available.some((w) => w.id === snapshot.workspaceId && !session.bindings.some((b) => b.workspaceId === w.id)) &&
+          sameUrls(urls, (snapshot.tabs || []).map((tab) => tab.url).sort()),
+        ).map((snapshot) => snapshot.workspaceId))];
+        const matchingGroups = unbound.filter((other) => sameUrls(urls, urlsFor(other.id)));
+        if (matching.length === 1 && matchingGroups.length === 1)
+          workspace = available.find((w) => w.id === matching[0]);
+      }
+      if (!workspace && group.title?.trim()) {
+        const candidates = available.filter((w) => w.name === group.title!.trim() && w.color === group.color &&
+          !session.bindings.some((binding) => binding.workspaceId === w.id));
+        const matchingGroups = unbound.filter((g) => g.title?.trim() === group.title!.trim() && g.color === group.color);
+        if (candidates.length === 1 && matchingGroups.length === 1) workspace = candidates[0];
+      }
+      if (!workspace) {
+        if (config.workspaces.length >= 100) continue;
+        workspace = { id: crypto.randomUUID(), name: group.title?.trim().slice(0, 60) || "未命名分组", color: group.color, createdAt: new Date().toISOString() };
+        config.workspaces.push(workspace);
+      } else {
+        workspace.name = group.title?.trim().slice(0, 60) || "未命名分组";
+        workspace.color = group.color;
+      }
+      session.bindings.push({ workspaceId: workspace.id, groupId: group.id, windowId });
+      if (tabs.some((tab) => tab.active && tab.groupId === group.id)) session.active[windowId] = workspace.id;
+      modified = true;
+    }
+    if (modified) await this.save(config, session);
+    return modified;
+  }
+  // 浏览器事件只作为触发信号，始终读取当前快照，避免旧事件覆盖新编辑。
+  async syncGroups(
+    windowId: number,
+    discoverId?: number,
+    syncOrder = false,
+    sourceId = discoverId,
+  ) {
+    let window: chrome.windows.Window;
+    try {
+      window = await this.api.windows.get(windowId);
+    } catch {
+      return;
+    }
+    if (window.type !== "normal" || window.incognito) return;
+    const config = await this.config(),
+      session = await this.session();
+    const [groups, tabs] = await Promise.all([
+      this.api.tabGroups.query({}),
+      this.api.tabs.query({ windowId }),
+    ]);
+    session.bindings = session.bindings
+      .filter(
+        (b) =>
+          config.workspaces.some((w) => w.id === b.workspaceId) &&
+          groups.some((g) => g.id === b.groupId),
+      )
+      .map((b) => ({
+        ...b,
+        windowId: groups.find((g) => g.id === b.groupId)!.windowId,
+      }));
+    let modified = false;
+    const local = groups
+      .filter((g) => g.windowId === windowId)
+      .sort((a, b) => (a.id === sourceId ? -1 : b.id === sourceId ? 1 : 0));
+    const processed = new Set<string>();
+    for (const group of local) {
+      let binding = session.bindings.find((b) => b.groupId === group.id);
+      if (!binding && group.id === discoverId) {
+        if (config.workspaces.length >= 100) continue;
+        const id = crypto.randomUUID();
+        config.workspaces.push({
+          id,
+          name: group.title?.trim().slice(0, 60) || "未命名分组",
+          color: group.color,
+          createdAt: new Date().toISOString(),
+        });
+        binding = { workspaceId: id, windowId, groupId: group.id };
+        session.bindings.push(binding);
+        modified = true;
+      }
+      if (!binding) continue;
+      if (processed.has(binding.workspaceId)) continue;
+      processed.add(binding.workspaceId);
+      const workspace = config.workspaces.find(
+        (w) => w.id === binding.workspaceId,
+      )!;
+      const name = group.title?.trim().slice(0, 60) || "未命名分组";
+      if (workspace.name !== name || workspace.color !== group.color) {
+        workspace.name = name;
+        workspace.color = group.color;
+        modified = true;
+        for (const other of groups.filter(
+          (g) =>
+            g.id !== group.id &&
+            session.bindings.some(
+              (b) => b.workspaceId === workspace.id && b.groupId === g.id,
+            ),
+        )) {
+          if (other.title !== name || other.color !== group.color)
+            await this.api.tabGroups.update(other.id, {
+              title: name,
+              color: group.color,
+            });
+        }
+      }
+    }
+    if (syncOrder) {
+      const order = local
+        .map((g) => ({
+          group: g,
+          index: Math.min(
+            ...tabs.filter((t) => t.groupId === g.id).map((t) => t.index),
+          ),
+        }))
+        .sort((a, b) => a.index - b.index)
+        .map(
+          ({ group }) =>
+            session.bindings.find((b) => b.groupId === group.id)?.workspaceId,
+        )
+        .filter((id): id is string => Boolean(id));
+      const ids = [...new Set(order)],
+        present = new Set(ids),
+        slots = config.workspaces.filter((w) => present.has(w.id));
+      if (slots.some((w, i) => w.id !== ids[i])) {
+        const byId = new Map(config.workspaces.map((w) => [w.id, w]));
+        let i = 0;
+        config.workspaces = config.workspaces.map((w) =>
+          present.has(w.id) ? byId.get(ids[i++])! : w,
+        );
+        modified = true;
+      }
+    }
+    const active = tabs.find((t) => t.active),
+      binding =
+        active && session.bindings.find((b) => b.groupId === active.groupId);
+    if (binding) {
+      session.active[windowId] = binding.workspaceId;
+      session.recent[`${windowId}:${binding.workspaceId}`] = active!.id!;
+    }
+    if (modified)
+      await this.api.storage.local.set({ config: validateConfig(config) });
+    await this.api.storage.session.set({ runtime: session });
+    await this.rememberBindings(windowId, config, session);
+    return modified;
+  }
+  async rememberBindings(windowId: number, config: Config, session: Session) {
+    const previous = ((await this.api.storage.local.get("groupSnapshots")).groupSnapshots || []) as GroupSnapshot[];
+    const tabs = await this.api.tabs.query({ windowId });
+    const current = session.bindings.filter((b) => b.windowId === windowId).map((b) => ({
+      ...b, idsValid: true,
+      tabs: tabs.filter((tab) => tab.groupId === b.groupId && tab.id !== undefined && (tab.pendingUrl || tab.url))
+        .slice(0, 20).map((tab) => ({ id: tab.id!, url: (tab.pendingUrl || tab.url)! })),
+    }));
+    await this.api.storage.local.set({ groupSnapshots: [
+      ...previous.filter((s) => config.workspaces.some((w) => w.id === s.workspaceId) &&
+        !current.some((b) => b.workspaceId === s.workspaceId && b.windowId === s.windowId)),
+      ...current,
+    ] });
+  }
+  async orderGroups(windowId: number, config: Config, session: Session) {
+    const ids = config.workspaces.flatMap((w) =>
+      session.bindings
+        .filter((b) => b.workspaceId === w.id && b.windowId === windowId)
+        .map((b) => b.groupId),
+    );
+    for (let i = 0; i < ids.length; i++) {
+      const tabs = await this.api.tabs.query({ windowId });
+      const current = [
+        ...new Set(
+          tabs
+            .filter((t) => ids.includes(t.groupId))
+            .sort((a, b) => a.index - b.index)
+            .map((t) => t.groupId),
+        ),
+      ];
+      if (current[i] === ids[i] || !current.includes(ids[i])) continue;
+      const index = Math.min(
+        ...tabs.filter((t) => t.groupId === current[i]).map((t) => t.index),
+      );
+      if (Number.isFinite(index))
+        await this.api.tabGroups.move(ids[i], { index });
+    }
+  }
+  async config(): Promise<Config> {
+    const saved = (await this.api.storage.local.get("config")).config;
+    if (saved) return validateConfig(saved);
+    const config: Config = {
+      version: 1,
+      workspaces: [
+        {
+          id: crypto.randomUUID(),
+          name: "工作区",
+          color: "blue",
+          createdAt: new Date().toISOString(),
+        },
+      ],
+      shortcuts: [],
+      apps: [],
+      settings: { autoGroup: false, mode: "groups" },
+    };
+    await this.api.storage.local.set({ config });
+    return config;
+  }
+  async session(): Promise<Session> {
+    return {
+      ...initialSession(),
+      ...(((await this.api.storage.session.get("runtime"))
+        .runtime as Partial<Session>) || {}),
+    };
+  }
+  async save(config: Config, session: Session) {
+    await this.api.storage.local.set({ config: validateConfig(config) });
+    await this.api.storage.session.set({ runtime: session });
+  }
+  async view(windowId: number): Promise<View> {
+    const window = await this.api.windows.get(windowId);
+    if (window.type !== "normal" || window.incognito)
+      throw new Error("请使用普通浏览器窗口");
+    const config = await this.config(),
+      session = await this.session();
+    const [tabs, groups] = await Promise.all([
+      this.api.tabs.query({ windowId }),
+      this.api.tabGroups.query({}),
+    ]);
+    // 只接受仍存在的本会话绑定；不按组名或 URL 猜测归属。
+    session.bindings = session.bindings
+      .filter(
+        (b) =>
+          config.workspaces.some((w) => w.id === b.workspaceId) &&
+          groups.some((g) => g.id === b.groupId),
+      )
+      .map((b) => ({
+        ...b,
+        windowId: groups.find((g) => g.id === b.groupId)!.windowId,
+      }));
+    await this.api.storage.session.set({ runtime: session });
+    await this.rememberBindings(windowId, config, session);
+    const activeId = config.workspaces.some(
+      (w) => w.id === session.active[windowId],
+    )
+      ? session.active[windowId]
+      : config.workspaces[0].id;
+    return {
+      config,
+      activeId,
+      windowId,
+      tabs: tabs
+        .filter((t) => t.id !== undefined)
+        .map((t) => ({
+          id: t.id!,
+          title: t.title || "新标签页",
+          url: t.url || t.pendingUrl || "",
+          favicon: t.favIconUrl,
+          active: t.active,
+          loading: t.status === "loading",
+          pinned: t.pinned,
+          groupId: t.groupId,
+          appId: Object.entries(session.opened).find(([key, id]) => key.startsWith(`${windowId}:app:`) && id === t.id)?.[0].slice(`${windowId}:app:`.length),
+          workspaceId: session.bindings.find(
+            (b) => b.windowId === windowId && b.groupId === t.groupId,
+          )?.workspaceId,
+        })),
+      unboundGroups: groups
+        .filter(
+          (g) =>
+            g.windowId === windowId &&
+            !session.bindings.some((b) => b.groupId === g.id),
+        )
+        .map((g) => ({
+          id: g.id,
+          title: g.title || "未命名分组",
+          color: g.color,
+          tabCount: tabs.filter((tab) => tab.groupId === g.id).length,
+        })),
+    };
+  }
+  async active(windowId: number) {
+    return (await this.view(windowId)).activeId;
+  }
+  async add(windowId: number, workspaceId: string, tabId: number, expectedGroupId?: number) {
+    const config = await this.config(),
+      session = await this.session();
+    const workspace = config.workspaces.find((w) => w.id === workspaceId);
+    if (!workspace) throw new Error("工作区不存在");
+    const tab = await this.api.tabs.get(tabId);
+    if (expectedGroupId !== undefined && tab.groupId !== expectedGroupId)
+      throw new Error("标签分组已发生变化，请刷新后重试");
+    if (
+      tab.windowId !== windowId ||
+      tab.pinned ||
+      tab.url?.startsWith("chrome-extension:")
+    )
+      throw new Error("请先取消固定，或选择当前窗口的普通标签");
+    const groups = await this.api.tabGroups.query({ windowId });
+    const binding = session.bindings.find(
+      (b) =>
+        b.workspaceId === workspaceId &&
+        b.windowId === windowId &&
+        groups.some((g) => g.id === b.groupId),
+    );
+    const groupId = await this.api.tabs.group(
+      binding
+        ? { groupId: binding.groupId, tabIds: tabId }
+        : { tabIds: tabId, createProperties: { windowId } },
+    );
+    if (!binding) session.bindings.push({ workspaceId, windowId, groupId });
+    await this.api.tabGroups.update(groupId, {
+      title: workspace.name,
+      color: workspace.color,
+    });
+    await this.api.storage.session.set({ runtime: session });
+  }
+  async activate(windowId: number, id: string): Promise<number> {
+    const view = await this.view(windowId),
+      session = await this.session();
+    if (!view.config.workspaces.some((w) => w.id === id))
+      throw new Error("工作区不存在");
+    if (view.config.settings.mode === "windows") {
+      const binding = session.bindings.find((b) => b.workspaceId === id);
+      let target: number | undefined = session.windows[id] ?? binding?.windowId;
+      if (target !== undefined) {
+        try {
+          const targetWindow = await this.api.windows.get(target);
+          if (targetWindow.type !== "normal" || targetWindow.incognito)
+            target = undefined;
+        } catch {
+          target = undefined;
+        }
+      }
+      const shared =
+        target === windowId &&
+        view.tabs.some((t) => t.workspaceId && t.workspaceId !== id);
+      const claimed = Object.entries(session.windows).some(
+        ([workspace, target]) => workspace !== id && target === windowId,
+      );
+      if (
+        shared ||
+        (target === undefined &&
+          (claimed ||
+            view.tabs.some((t) => t.workspaceId && t.workspaceId !== id)))
+      ) {
+        const created = await this.api.windows.create({
+          type: "normal",
+          focused: true,
+          url: "about:blank",
+        });
+        if (created?.id === undefined) throw new Error("窗口创建失败");
+        target = created.id;
+        if (binding) {
+          await this.api.tabGroups.move(binding.groupId, {
+            windowId: target,
+            index: 0,
+          });
+          const blank = created.tabs?.[0];
+          if (blank?.id !== undefined && blank.url === "about:blank")
+            await this.api.tabs.remove(blank.id);
+        }
+      }
+      windowId = target ?? windowId;
+      session.windows[id] = windowId;
+      await this.api.storage.session.set({ runtime: session });
+      await this.api.windows.update(windowId, { focused: true });
+    }
+    const fresh = await this.view(windowId),
+      current = await this.session();
+    current.active[windowId] = id;
+    await this.api.storage.session.set({ runtime: current });
+    const target = current.bindings.find(
+      (b) => b.windowId === windowId && b.workspaceId === id,
+    );
+    if (target) {
+      await this.api.tabGroups.update(target.groupId, { collapsed: false });
+      const tabs = fresh.tabs.filter((t) => t.workspaceId === id);
+      const recent =
+        tabs.find((t) => t.id === current.recent[`${windowId}:${id}`]) ||
+        tabs[0];
+      if (recent) await this.api.tabs.update(recent.id, { active: true });
+      for (const binding of current.bindings.filter(
+        (b) => b.windowId === windowId && b.workspaceId !== id,
+      ))
+        await this.api.tabGroups.update(binding.groupId, { collapsed: true });
+    }
+    return windowId;
+  }
+  async isAppTab(windowId: number, tabId: number) {
+    const session = await this.session();
+    return Object.entries(session.opened).some(([key, id]) => key.startsWith(`${windowId}:app:`) && id === tabId);
+  }
+  async openApp(windowId: number, appId: string, url: string) {
+    validUrl(url);
+    const session = await this.session();
+    const key = `${windowId}:app:${appId}`;
+    const tabs = await this.api.tabs.query({ windowId });
+    const existing = tabs.find((tab) => tab.id === session.opened[key]);
+    if (existing?.id !== undefined) {
+      const current = existing.pendingUrl || existing.url;
+      if (!current || new URL(current).origin !== new URL(url).origin) {
+        await this.api.tabs.update(existing.id, { url, active: true });
+      } else await this.api.tabs.update(existing.id, { active: true });
+      return;
+    }
+    const tab = await this.api.tabs.create({ windowId, url, active: true });
+    if (tab.id === undefined) throw new Error("标签创建失败");
+    session.opened[key] = tab.id;
+    await this.api.storage.session.set({ runtime: session });
+  }
+  async open(windowId: number, workspaceId: string, url: string, key: string) {
+    validUrl(url);
+    if ((await this.config()).settings.mode === "windows")
+      windowId = await this.activate(windowId, workspaceId);
+    const view = await this.view(windowId),
+      session = await this.session();
+    const existing =
+      view.tabs.find(
+        (t) =>
+          t.id === session.opened[`${windowId}:${key}`] &&
+          t.workspaceId === workspaceId &&
+          t.url === url,
+      ) ||
+      view.tabs.find((t) => t.workspaceId === workspaceId && t.url === url);
+    const tabId =
+      existing?.id ??
+      (await this.api.tabs.create({ windowId, url, active: false })).id;
+    if (tabId === undefined) throw new Error("标签创建失败");
+    await this.add(windowId, workspaceId, tabId);
+    const next = await this.session();
+    next.opened[`${windowId}:${key}`] = tabId;
+    await this.api.storage.session.set({ runtime: next });
+    await this.activate(windowId, workspaceId);
+    await this.api.tabs.update(tabId, { active: true });
+  }
+  async execute(
+    action: Exclude<Action, { type: "NATIVE" }>,
+    windowId: number,
+  ): Promise<View> {
+    if (action.type === "VIEW") await this.reconcileGroups(windowId);
+    const originWindowId = windowId;
+    const view = await this.view(windowId),
+      config = view.config,
+      session = await this.session();
+    const requireWorkspace = (id: string) => {
+      const w = config.workspaces.find((w) => w.id === id);
+      if (!w) throw new Error("工作区不存在");
+      return w;
+    };
+    const requireTab = (id: number) => {
+      const t = view.tabs.find((t) => t.id === id);
+      if (!t) throw new Error("标签已关闭或已移到其他窗口");
+      return t;
+    };
+    switch (action.type) {
+      case "VIEW":
+        return view;
+      case "WORKSPACE_SAVE": {
+        const name = action.name.trim();
+        if (!name || name.length > 60) throw new Error("名称应为 1–60 个字符");
+        if (action.id) {
+          Object.assign(requireWorkspace(action.id), {
+            name,
+            color: action.color,
+          });
+          for (const b of session.bindings.filter(
+            (b) => b.workspaceId === action.id,
+          ))
+            await this.api.tabGroups.update(b.groupId, {
+              title: name,
+              color: action.color,
+            });
+        } else {
+          const id = crypto.randomUUID();
+          config.workspaces.push({
+            id,
+            name,
+            color: action.color,
+            createdAt: new Date().toISOString(),
+          });
+          session.active[windowId] = id;
+        }
+        await this.save(config, session);
+        if (!action.id) {
+          const tab = await this.api.tabs.create({
+            windowId,
+            url: "about:blank",
+            active: false,
+          });
+          if (tab.id === undefined) throw new Error("标签创建失败");
+          await this.add(windowId, session.active[windowId], tab.id);
+          await this.activate(windowId, session.active[windowId]);
+        }
+        break;
+      }
+      case "WORKSPACE_REMOVE": {
+        requireWorkspace(action.id);
+        if (config.workspaces.length === 1)
+          throw new Error("至少保留一个工作区");
+        // 删除配置影响所有窗口，因此显式关闭选项也对这些绑定生效。
+        const allTabs = await this.api.tabs.query({});
+        const ownedGroups = session.bindings
+          .filter((b) => b.workspaceId === action.id)
+          .map((b) => b.groupId);
+        const ids = allTabs
+          .filter((t) => ownedGroups.includes(t.groupId))
+          .map((t) => t.id!);
+        if (ids.length) {
+          if (action.closeTabs) await this.api.tabs.remove(ids);
+          else await this.api.tabs.ungroup(ids as [number, ...number[]]);
+        }
+        config.workspaces = config.workspaces.filter((w) => w.id !== action.id);
+        config.shortcuts = config.shortcuts.filter(
+          (s) => s.workspaceId !== action.id,
+        );
+        config.apps = config.apps.filter((a) => a.workspaceId !== action.id);
+        session.bindings = session.bindings.filter(
+          (b) => b.workspaceId !== action.id,
+        );
+        for (const key of Object.keys(session.active))
+          if (session.active[key] === action.id)
+            session.active[key] = config.workspaces[0].id;
+        await this.save(config, session);
+        break;
+      }
+      case "WORKSPACE_ACTIVATE":
+        windowId = await this.activate(windowId, action.id);
+        break;
+      case "WORKSPACE_REORDER":
+        if (
+          action.ids.length !== config.workspaces.length ||
+          new Set(action.ids).size !== config.workspaces.length ||
+          action.ids.some((id) => !config.workspaces.some((w) => w.id === id))
+        )
+          throw new Error("工作区顺序无效");
+        else {
+          config.workspaces = action.ids.map(requireWorkspace);
+          await this.save(config, session);
+          await this.orderGroups(windowId, config, session);
+        }
+        break;
+      case "TAB_ADD": {
+        requireWorkspace(action.workspaceId);
+        const tabId = action.tabId ?? view.tabs.find((t) => t.active)?.id;
+        if (tabId === undefined) throw new Error("没有选中的标签");
+        const tab = requireTab(tabId);
+        if (tab.groupId !== -1 || tab.appId)
+          throw new Error("该标签已属于分组或本地应用，请使用移动操作");
+        const current = await this.api.tabs.get(tabId);
+        if (current.windowId !== windowId || current.groupId !== -1)
+          throw new Error("标签分组已发生变化，请刷新后重试");
+        if (config.settings.mode === "windows") {
+          const target = await this.activate(windowId, action.workspaceId);
+          if (target !== windowId) {
+            await this.api.tabs.move(tabId, { windowId: target, index: -1 });
+            await this.add(target, action.workspaceId, tabId, -1);
+            break;
+          }
+        }
+        await this.add(windowId, action.workspaceId, tabId, -1);
+        break;
+      }
+      case "TAB_MOVE_WORKSPACE": {
+        requireWorkspace(action.workspaceId);
+        requireWorkspace(action.sourceWorkspaceId);
+        const tab = requireTab(action.tabId);
+        if (tab.workspaceId !== action.sourceWorkspaceId || tab.groupId === -1)
+          throw new Error("标签归属已发生变化，请刷新后重试");
+        const current = await this.api.tabs.get(action.tabId);
+        if (current.windowId !== windowId || current.groupId !== tab.groupId)
+          throw new Error("标签分组已发生变化，请刷新后重试");
+        if (action.workspaceId === action.sourceWorkspaceId) break;
+        if (config.settings.mode === "windows") {
+          const target = await this.activate(windowId, action.workspaceId);
+          if (target !== windowId) {
+            await this.api.tabs.move(action.tabId, { windowId: target, index: -1 });
+            await this.add(target, action.workspaceId, action.tabId, -1);
+            break;
+          }
+        }
+        await this.add(windowId, action.workspaceId, action.tabId, tab.groupId);
+        break;
+      }
+      case "TAB_FOCUS":
+        requireTab(action.tabId);
+        await this.api.tabs.update(action.tabId, { active: true });
+        break;
+      case "TAB_REMOVE":
+        requireTab(action.tabId);
+        if (action.close) await this.api.tabs.remove(action.tabId);
+        else await this.api.tabs.ungroup(action.tabId);
+        break;
+      case "TAB_MOVE":
+        requireTab(action.tabId);
+        await this.api.tabs.move(action.tabId, { index: action.index });
+        break;
+      case "GROUP_ADOPT": {
+        requireWorkspace(action.workspaceId);
+        const group = await this.api.tabGroups.get(action.groupId);
+        if (!group || group.windowId !== windowId)
+          throw new Error("分组已不存在或不在当前窗口");
+        if (session.bindings.some((b) => b.groupId === action.groupId))
+          throw new Error("该分组已关联工作区，请刷新后重试");
+        if (session.bindings.some((b) => b.windowId === windowId && b.workspaceId === action.workspaceId))
+          throw new Error("该工作区已有分组，无法恢复关联");
+        session.bindings.push({
+          workspaceId: action.workspaceId,
+          windowId,
+          groupId: action.groupId,
+        });
+        await this.save(config, session);
+        await this.api.tabGroups.update(action.groupId, {
+          title: requireWorkspace(action.workspaceId).name,
+          color: requireWorkspace(action.workspaceId).color,
+        });
+        break;
+      }
+      case "GROUP_IMPORT": {
+        const group = await this.api.tabGroups.get(action.groupId);
+        if (!group || group.windowId !== windowId)
+          throw new Error("分组已不存在或不在当前窗口");
+        if (session.bindings.some((b) => b.groupId === group.id))
+          throw new Error("该分组已关联工作区，请刷新后重试");
+        if (config.workspaces.length >= 100) throw new Error("工作区数量已达上限");
+        const id = crypto.randomUUID();
+        config.workspaces.push({
+          id,
+          name: group.title?.trim().slice(0, 60) || "未命名分组",
+          color: group.color,
+          createdAt: new Date().toISOString(),
+        });
+        session.bindings.push({ workspaceId: id, windowId, groupId: group.id });
+        if (view.tabs.some((tab) => tab.active && tab.groupId === group.id))
+          session.active[windowId] = id;
+        await this.save(config, session);
+        break;
+      }
+      case "SHORTCUT_SAVE": {
+        requireWorkspace(action.workspaceId);
+        const url = validUrl(action.url),
+          name = action.name.trim() || new URL(url).hostname;
+        if (name.length > 200) throw new Error("名称过长");
+        const existing =
+          action.id && config.shortcuts.find((s) => s.id === action.id);
+        if (action.id && !existing) throw new Error("页面不存在");
+        if (config.shortcuts.some((s) => s.workspaceId === action.workspaceId && s.url === url && s.id !== action.id))
+          throw new Error("该网址已在当前工作区固定");
+        if (existing) Object.assign(existing, { name, url });
+        else
+          config.shortcuts.push({
+            id: crypto.randomUUID(),
+            workspaceId: action.workspaceId,
+            name,
+            url,
+          });
+        await this.save(config, session);
+        break;
+      }
+      case "SHORTCUT_REMOVE":
+        config.shortcuts = config.shortcuts.filter((s) => s.id !== action.id);
+        await this.save(config, session);
+        break;
+      case "SHORTCUT_OPEN": {
+        const s = config.shortcuts.find((s) => s.id === action.id);
+        if (!s) throw new Error("页面不存在");
+        await this.open(windowId, s.workspaceId, s.url, s.id);
+        break;
+      }
+      case "WORKSPACE_RESTORE":
+        for (const s of config.shortcuts.filter(
+          (s) => s.workspaceId === action.id,
+        ))
+          await this.open(windowId, s.workspaceId, s.url, s.id);
+        break;
+      case "SETTINGS":
+        config.settings = action.settings;
+        await this.save(config, session);
+        break;
+      case "IMPORT": {
+        const imported = validateConfig(action.config);
+        await this.save(imported, initialSession());
+        break;
+      }
+      case "APP_LINK":
+        requireWorkspace(action.workspaceId);
+        config.apps = config.apps.filter(
+          (a) =>
+            !(a.appId === action.appId && a.workspaceId === action.workspaceId),
+        );
+        if (!action.remove)
+          config.apps.push({
+            appId: action.appId,
+            workspaceId: action.workspaceId,
+          });
+        await this.save(config, session);
+        break;
+    }
+    return this.view(originWindowId);
+  }
+  async activated(tabId: number, windowId: number) {
+    const view = await this.view(windowId),
+      tab = view.tabs.find((t) => t.id === tabId);
+    if (!tab?.workspaceId) return;
+    const session = await this.session();
+    session.active[windowId] = tab.workspaceId;
+    session.recent[`${windowId}:${tab.workspaceId}`] = tabId;
+    await this.api.storage.session.set({ runtime: session });
+  }
+}
