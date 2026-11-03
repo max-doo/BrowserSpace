@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { WorkspaceService } from "../apps/extension/src/background/workspace-service";
 import {
   isAction,
@@ -188,35 +188,6 @@ function fixture() {
   };
 }
 describe("工作区持久化和分组", () => {
-  it("独立窗口隔离现有分组，重复切换与打开入口复用该窗口", async () => {
-    const f = fixture(),
-      first = (await f.service.view(1)).activeId;
-    await f.service.add(1, first, 1);
-    const second = (
-      await f.service.execute(
-        { type: "WORKSPACE_SAVE", name: "第二", color: "green" },
-        1,
-      )
-    ).activeId;
-    const tab = await f.api.tabs.create({
-      windowId: 1,
-      url: "https://two.org/",
-      active: false,
-    });
-    await f.service.add(1, second, tab.id);
-    await f.service.execute(
-      { type: "SETTINGS", settings: { autoGroup: false, mode: "windows" } },
-      1,
-    );
-    const target = await f.service.activate(1, first);
-    expect(target).toBe(3);
-    expect(f.tabs.find((t) => t.id === 1)?.windowId).toBe(3);
-    expect(f.tabs.find((t) => t.id === tab.id)?.windowId).toBe(1);
-    expect(await f.service.activate(1, first)).toBe(3);
-    await f.service.open(1, first, "https://example.org/", "saved");
-    expect(f.tabs.filter((t) => t.windowId === 3)).toHaveLength(1);
-    expect(f.tabs.find((t) => t.id === 2)?.windowId).toBe(2);
-  });
   it("初始化、重名、新建、编辑、排序；重建 service 保留业务配置", async () => {
     const f = fixture();
     const first = (await f.service.view(1)).activeId;
@@ -240,6 +211,26 @@ describe("工作区持久化和分组", () => {
         .workspaces[0].id,
     ).toBe(second);
   });
+  it("固定页面可在工作区内排序并持久保存", async () => {
+    const f = fixture();
+    const first = (await f.service.view(1)).activeId;
+    for (const name of ["A", "B", "C"]) {
+      await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: first, name, url: `https://${name.toLowerCase()}.example/` }, 1);
+    }
+    const second = (await f.service.execute({ type: "WORKSPACE_SAVE", name: "第二", color: "green" }, 1)).activeId;
+    await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: second, name: "其他", url: "https://other.example/" }, 1);
+    const before = await f.service.config();
+    const [a, b, c] = before.shortcuts.filter((s) => s.workspaceId === first);
+    const other = before.shortcuts.find((s) => s.workspaceId === second)!;
+    await f.service.execute({ type: "SHORTCUT_MOVE", workspaceId: first, id: a.id, targetId: c.id, after: true }, 1);
+    let saved = await new WorkspaceService(f.api as unknown as typeof chrome).config();
+    expect(saved.shortcuts.filter((s) => s.workspaceId === first).map((s) => s.id)).toEqual([b.id, c.id, a.id]);
+    expect(saved.shortcuts.find((s) => s.workspaceId === second)).toEqual(other);
+    await f.service.execute({ type: "SHORTCUT_MOVE", workspaceId: first, id: a.id, targetId: b.id, after: false }, 1);
+    saved = await f.service.config();
+    expect(saved.shortcuts.filter((s) => s.workspaceId === first).map((s) => s.id)).toEqual([a.id, b.id, c.id]);
+    await expect(f.service.execute({ type: "SHORTCUT_MOVE", workspaceId: first, id: other.id, targetId: b.id, after: true }, 1)).rejects.toThrow("固定页面不存在或不属于当前工作区");
+  });
   it("切换只折叠绑定组，不修改其他窗口或用户分组", async () => {
     const f = fixture(),
       first = (await f.service.view(1)).activeId;
@@ -254,11 +245,27 @@ describe("工作区持久化和分组", () => {
       active: false,
     });
     await f.service.add(1, v.activeId, tab.id);
-    await f.service.activate(1, first);
+    f.local.config = { ...v.config, settings: { autoGroup: false, mode: "windows" } };
+    expect((await f.service.config()).settings).toEqual({ autoGroup: false });
+    expect(await f.service.activate(1, first)).toBe(1);
+    expect(f.tabs.find((t) => t.id === 1)?.windowId).toBe(1);
+    expect(f.tabs.find((t) => t.id === tab.id)?.windowId).toBe(1);
     expect(f.groups.find((g) => g.id === 10)?.collapsed).toBe(false);
     expect(f.groups.find((g) => g.id === 11)?.collapsed).toBe(true);
     expect(f.groups.find((g) => g.id === 20)?.collapsed).toBe(false);
     expect(f.tabs.find((t) => t.id === 1)?.active).toBe(true);
+  });
+  it("空白页加入指定工作区并激活", async () => {
+    const f = fixture(), first = (await f.service.view(1)).activeId;
+    const second = (await f.service.execute({ type: "WORKSPACE_SAVE", name: "第二", color: "green" }, 1)).activeId;
+    await f.service.execute({ type: "TAB_CREATE_BLANK", workspaceId: first }, 1);
+    const view = await f.service.view(1);
+    const blank = view.tabs.find((tab) => tab.active);
+    expect(blank?.url).toBe("about:blank");
+    expect(blank?.workspaceId).toBe(first);
+    expect(view.activeId).toBe(first);
+    expect(second).not.toBe(first);
+    await expect(f.service.execute({ type: "TAB_CREATE_BLANK", workspaceId: "missing" }, 1)).rejects.toThrow("工作区不存在");
   });
   it("默认删除仅取消分组，不关闭标签；最后一个工作区不能删除", async () => {
     const f = fixture(),
@@ -378,6 +385,63 @@ describe("工作区持久化和分组", () => {
     expect(view.config.shortcuts).toHaveLength(0);
     expect(view.tabs.some((t) => t.id === reopened!.id)).toBe(true);
   });
+  it("固定页面的图标地址随标签更新，并在关闭后保留", async () => {
+    const f = fixture();
+    const workspaceId = (await f.service.view(1)).activeId;
+    await f.service.add(1, workspaceId, 1);
+    const tab = f.tabs[0] as typeof f.tabs[number] & { favIconUrl: string };
+    tab.favIconUrl = "https://example.org/first.ico";
+    let view = await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId, name: "示例", url: tab.url }, 1);
+    const key = `page:${view.config.shortcuts[0].id}`;
+    expect(view.iconSources[key]).toEqual({ pageUrl: tab.url, iconUrl: tab.favIconUrl });
+    tab.favIconUrl = "https://example.org/new.ico";
+    view = await f.service.view(1);
+    expect(view.iconSources[key].iconUrl).toBe(tab.favIconUrl);
+    view = await f.service.execute({ type: "TAB_REMOVE", tabId: 1, close: true }, 1);
+    expect(view.iconSources[key].iconUrl).toBe("https://example.org/new.ico");
+  });
+  it("本地应用的图标地址在页面关闭后保留", async () => {
+    const f = fixture();
+    await f.service.openApp(1, "app-1", "http://127.0.0.1:5173/");
+    const tab = f.tabs.find((item) => item.url === "http://127.0.0.1:5173/")! as typeof f.tabs[number] & { favIconUrl: string };
+    tab.favIconUrl = "http://127.0.0.1:5173/favicon.ico";
+    let view = await f.service.view(1);
+    expect(view.iconSources["app:app-1"].iconUrl).toBe(tab.favIconUrl);
+    view = await f.service.execute({ type: "TAB_REMOVE", tabId: tab.id, close: true }, 1);
+    expect(view.iconSources["app:app-1"].iconUrl).toBe(tab.favIconUrl);
+  });
+  it("缓存本地应用图标图片并在更新时替换，页面关闭后仍可读取", async () => {
+    const f = fixture();
+    await f.service.openApp(1, "app-1", "http://127.0.0.1:5173/");
+    const tab = f.tabs.find((item) => item.url === "http://127.0.0.1:5173/")! as typeof f.tabs[number] & { favIconUrl: string };
+    tab.favIconUrl = "http://127.0.0.1:5173/favicon.svg";
+    const fetchMock = vi.fn().mockResolvedValueOnce(new Response("first", { headers: { "Content-Type": "image/svg+xml" } }))
+      .mockResolvedValueOnce(new Response("updated", { headers: { "Content-Type": "image/svg+xml" } }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await f.service.cacheLocalAppIcon(tab.id)).toBe(true);
+      expect((await f.service.view(1)).iconSources["app:app-1"].image).toBe("data:image/svg+xml;base64,Zmlyc3Q=");
+      expect(await f.service.cacheLocalAppIcon(tab.id)).toBe(true);
+      const view = await f.service.execute({ type: "TAB_REMOVE", tabId: tab.id, close: true }, 1);
+      expect(view.iconSources["app:app-1"].image).toBe("data:image/svg+xml;base64,dXBkYXRlZA==");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("不会为本地应用抓取外部或不同源的图标", async () => {
+    const f = fixture();
+    await f.service.openApp(1, "app-1", "http://127.0.0.1:5173/");
+    const tab = f.tabs.find((item) => item.url === "http://127.0.0.1:5173/")! as typeof f.tabs[number] & { favIconUrl: string };
+    tab.favIconUrl = "https://example.org/icon.png";
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      expect(await f.service.cacheLocalAppIcon(tab.id)).toBe(false);
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("本地应用标签独立于工作区，重复打开时复用并更新变化的地址", async () => {
     const f = fixture();
     await f.service.openApp(1, "app-1", "http://127.0.0.1:5173/");
@@ -415,6 +479,7 @@ describe("配置与消息边界", () => {
       "https://user:pass@example.org",
     ])
       expect(() => validUrl(url)).toThrow();
+    expect(isAction({ type: "NATIVE", method: "PICK_DIRECTORY" })).toBe(true);
     expect(isAction({ type: "VIEW", command: "cmd.exe" })).toBe(false);
     expect(
       isAction({ type: "NATIVE", method: "RUN_COMMAND", appId: "test" }),
@@ -598,6 +663,7 @@ describe("浏览器分组双向同步", () => {
       { type: "WORKSPACE_SAVE", name: "第二", color: "green" },
       1,
     );
+    await f.api.tabs.update(1, { active: true });
     await f.service.activated(1, 1);
     expect((await f.service.view(1)).activeId).toBe(first);
     f.groups.splice(
@@ -610,6 +676,36 @@ describe("浏览器分组双向同步", () => {
     expect(view.tabs[0].workspaceId).toBeUndefined();
     expect(view.config.workspaces.some((w) => w.id === first)).toBe(true);
     expect(view.config.shortcuts).toHaveLength(1);
+  });
+  it("跨分组激活时同步工作区，并忽略过期事件和未分组标签", async () => {
+    const f = fixture();
+    const first = (await f.service.view(1)).activeId;
+    await f.service.add(1, first, 1);
+    const second = (await f.service.execute(
+      { type: "WORKSPACE_SAVE", name: "第二", color: "green" }, 1,
+    )).activeId;
+    const secondTab = f.tabs.find((tab) => tab.groupId === 11)!;
+    await f.api.tabs.update(1, { active: true });
+    await f.service.activated(1, 1);
+    expect((await f.service.view(1)).activeId).toBe(first);
+    await f.api.tabs.update(secondTab.id, { active: true });
+    await f.service.activated(secondTab.id, 1);
+    expect((await f.service.view(1)).activeId).toBe(second);
+    await f.service.activated(1, 1);
+    expect((await f.service.view(1)).activeId).toBe(second);
+    const ungrouped = await f.api.tabs.create({ windowId: 1, url: "https://ungrouped.example/", active: false });
+    await f.api.tabs.update(ungrouped.id, { active: true });
+    await f.service.activated(ungrouped.id, 1);
+    expect((await f.service.view(1)).activeId).toBe(second);
+  });
+  it("激活尚未关联的浏览器分组时先建立工作区关联", async () => {
+    const f = fixture();
+    const groupId = await f.api.tabs.group({ tabIds: 1 });
+    await f.api.tabGroups.update(groupId, { title: "浏览器分组", color: "green" });
+    await f.service.activated(1, 1);
+    const view = await f.service.view(1);
+    expect(view.config.workspaces.find((workspace) => workspace.id === view.activeId)?.name).toBe("浏览器分组");
+    expect(view.tabs.find((tab) => tab.id === 1)?.workspaceId).toBe(view.activeId);
   });
   it("浏览器顺序同步到工作区，插件排序调用原生组移动", async () => {
     const f = fixture(),

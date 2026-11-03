@@ -47,7 +47,6 @@ export default defineConfig(({ command, mode }) => {
                 },
                 ...(extensionDev
                   ? {
-                      host_permissions: ["http://localhost/*"],
                       content_security_policy: {
                         extension_pages:
                           "script-src 'self' http://localhost:5174; object-src 'self'",

@@ -289,6 +289,13 @@ func forward(req Request) Response {
 	if len(req.ID) == 0 || len(req.ID) > 100 {
 		return fail(req, "INVALID_REQUEST", "请求标识无效")
 	}
+	if req.Type == "PICK_DIRECTORY" {
+		var payload struct{}
+		if decodeStrict(req.Payload, &payload) != nil {
+			return fail(req, "INVALID_REQUEST", "请求格式无效")
+		}
+		return pickDirectory(req)
+	}
 	var endpoint Endpoint
 	if loadJSON("endpoint.json", &endpoint) == nil {
 		if result, err := rpc(endpoint, req); err == nil {

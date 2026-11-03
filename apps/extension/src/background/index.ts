@@ -97,6 +97,12 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
       return result;
     }
     const result = await enqueue(() => service.execute(action, windowId));
+    if (action.type === "VIEW") {
+      for (const tab of result.tabs) {
+        if (tab.appId && tab.favicon && !result.iconSources[`app:${tab.appId}`]?.image)
+          captureAppIcon(tab.id);
+      }
+    }
     if (
       [
         "WORKSPACE_SAVE",
@@ -126,7 +132,15 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
 
 // 顶层注册；Worker 重启后重新查询 Chrome 和 session，不依赖常驻缓存。
 const listen = () => changed();
-chrome.tabs?.onUpdated?.addListener(listen);
+function captureAppIcon(tabId: number) {
+  void enqueue(() => service.cacheLocalAppIcon(tabId))
+    .then((updated) => { if (updated) changed(); })
+    .catch(() => undefined);
+}
+chrome.tabs?.onUpdated?.addListener((tabId, info) => {
+  listen();
+  if (info.favIconUrl !== undefined || info.status === "complete") captureAppIcon(tabId);
+});
 chrome.tabs?.onRemoved?.addListener(listen);
 chrome.tabs?.onMoved?.addListener(listen);
 chrome.tabs?.onAttached?.addListener(listen);
@@ -174,12 +188,15 @@ chrome.tabs?.onCreated?.addListener((tab) => {
       !tab.pinned &&
       !(await service.isAppTab(tab.windowId, tab.id)) &&
       !tab.url?.startsWith("chrome-extension:")
-    )
-      await service.add(
-        tab.windowId,
-        await service.active(tab.windowId),
-        tab.id,
-      );
+    ) {
+      const current = await chrome.tabs.get(tab.id);
+      if (current.groupId === -1)
+        await service.add(
+          tab.windowId,
+          await service.active(tab.windowId),
+          tab.id,
+        );
+    }
   })
     .then(changed)
     .catch(() => undefined);

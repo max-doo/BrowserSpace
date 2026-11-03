@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Workspace Side Panel - High Fidelity Prototype</title>
+  <style>
+    :root {
+      --bg-canvas: #0f1115;
+      --bg-panel: #1a1d24;
+      --bg-panel-elevated: #222630;
+      --bg-panel-subtle: #16181f;
+      --border-subtle: rgba(255, 255, 255, 0.07);
+      --border-strong: rgba(255, 255, 255, 0.14);
+      --border-highlight: rgba(255, 255, 255, 0.2);
+      
+      --text-primary: #f0f3f6;
+      --text-secondary: #9aa2b1;
+      --text-muted: #6b7280;
+      
+      --surface-hover: rgba(255, 255, 255, 0.05);
+      --surface-active: rgba(255, 255, 255, 0.09);
+      
+      --radius-sm: 6px;
+      --radius-md: 9px;
+      --radius-lg: 12px;
+      --radius-full: 9999px;
+      
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.25);
+      --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.4);
+
+      /* Neutral Grayscale Pin (No Pure Black / Pure White) */
+      --pin-color: #9aa2b1;
+      --pin-color-hover: #d1d5db;
+
+      /* Workspace Color Tokens - Dark Mode Defaults */
+      --ws-purple-dot: #c084fc;
+      --ws-purple-bg: rgba(168, 85, 247, 0.16);
+      --ws-purple-border: rgba(192, 132, 252, 0.38);
+      --ws-purple-glow: rgba(168, 85, 247, 0.45);
+      --ws-purple-text: #f3e8ff;
+
+      --ws-blue-dot: #60a5fa;
+      --ws-blue-bg: rgba(59, 130, 246, 0.16);
+      --ws-blue-border: rgba(96, 165, 250, 0.38);
+      --ws-blue-glow: rgba(59, 130, 246, 0.45);
+      --ws-blue-text: #eff6ff;
+
+      --ws-pink-dot: #f472b6;
+      --ws-pink-bg: rgba(236, 72, 153, 0.16);
+      --ws-pink-border: rgba(244, 114, 182, 0.38);
+      --ws-pink-glow: rgba(236, 72, 153, 0.45);
+      --ws-pink-text: #fdf2f8;
+
+      --ws-green-dot: #4ade80;
+      --ws-green-bg: rgba(34, 197, 94, 0.16);
+      --ws-green-border: rgba(74, 222, 128, 0.38);
+      --ws-green-glow: rgba(34, 197, 94, 0.45);
+      --ws-green-text: #f0fdf4;
+
+      --ws-orange-dot: #fb923c;
+      --ws-orange-bg: rgba(249, 115, 22, 0.16);
+      --ws-orange-border: rgba(251, 146, 60, 0.38);
+      --ws-orange-glow: rgba(249, 115, 22, 0.45);
+      --ws-orange-text: #fff7ed;
+
+      --ws-cyan-dot: #22d3ee;
+      --ws-cyan-bg: rgba(6, 182, 212, 0.16);
+      --ws-cyan-border: rgba(34, 211, 238, 0.38);
+      --ws-cyan-glow: rgba(6, 182, 212, 0.45);
+      --ws-cyan-text: #ecfeff;
+
+      /* Active Dynamic Workspace Theme - initialized to Blue */
+      --active-dot: var(--ws-blue-dot);
+      --active-bg: var(--ws-blue-bg);
+      --active-border: var(--ws-blue-border);
+      --active-glow: var(--ws-blue-glow);
+      --active-text: var(--ws-blue-text);
+      --active-tint-subtle: rgba(59, 130, 246, 0.06);
+    }
+
+    [data-theme="light"],
+    html:not([data-theme="dark"]):not([data-theme="light"]) {
+      @media (prefers-color-scheme: light) {
+        --bg-canvas: #eef1f5;
+        --bg-panel: #ffffff;
+        --bg-panel-elevated: #f8fafc;
+        --bg-panel-subtle: #f1f5f9;
+        --border-subtle: rgba(0, 0, 0, 0.07);
+        --border-strong: rgba(0, 0, 0, 0.14);
+        --border-highlight: rgba(0, 0, 0, 0.2);
+
+        --text-primary: #181d27;
+        --text-secondary: #535862;
+        --text-muted: #858d9d;
+
+        --surface-hover: rgba(0, 0, 0, 0.04);
+        --surface-active: rgba(0, 0, 0, 0.07);
+
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+        --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+        --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
+
+        /* Neutral Grayscale Pin (No Pure Black / Pure White) */
+        --pin-color: #64748b;
+        --pin-color-hover: #334155;
+
+        --ws-purple-dot: #9333ea;
+        --ws-purple-bg: rgba(147, 51, 234, 0.09);
+        --ws-purple-border: rgba(147, 51, 234, 0.28);
+        --ws-purple-glow: rgba(147, 51, 234, 0.22);
+        --ws-purple-text: #6b21a8;
+
+        --ws-blue-dot: #2563eb;
+        --ws-blue-bg: rgba(37, 99, 235, 0.09);
+        --ws-blue-border: rgba(37, 99, 235, 0.28);
+        --ws-blue-glow: rgba(37, 99, 235, 0.22);
+        --ws-blue-text: #1d4ed8;
+
+        --ws-pink-dot: #db2777;
+        --ws-pink-bg: rgba(219, 39, 119, 0.09);
+        --ws-pink-border: rgba(219, 39, 119, 0.28);
+        --ws-pink-glow: rgba(219, 39, 119, 0.22);
+        --ws-pink-text: #9d174d;
+
+        --ws-green-dot: #16a34a;
+        --ws-green-bg: rgba(22, 163, 74, 0.09);
+        --ws-green-border: rgba(22, 163, 74, 0.28);
+        --ws-green-glow: rgba(22, 163, 74, 0.22);
+        --ws-green-text: #166534;
+
+        --ws-orange-dot: #ea580c;
+        --ws-orange-bg: rgba(234, 88, 12, 0.09);
+        --ws-orange-border: rgba(234, 88, 12, 0.28);
+        --ws-orange-glow: rgba(234, 88, 12, 0.22);
+        --ws-orange-text: #9a3412;
+
+        --ws-cyan-dot: #0891b2;
+        --ws-cyan-bg: rgba(8, 145, 178, 0.09);
+        --ws-cyan-border: rgba(8, 145, 178, 0.28);
+        --ws-cyan-glow: rgba(8, 145, 178, 0.22);
+        --ws-cyan-text: #155e75;
+
+        --active-tint-subtle: rgba(37, 99, 235, 0.04);
+      }
+    }
+
+    [data-theme="light"] {
+      --bg-canvas: #eef1f5;
+      --bg-panel: #ffffff;
+      --bg-panel-elevated: #f8fafc;
+      --bg-panel-subtle: #f1f5f9;
+      --border-subtle: rgba(0, 0, 0, 0.07);
+      --border-strong: rgba(0, 0, 0, 0.14);
+      --border-highlight: rgba(0, 0, 0, 0.2);
+
+      --text-primary: #181d27;
+      --text-secondary: #535862;
+      --text-muted: #858d9d;
+
+      --surface-hover: rgba(0, 0, 0, 0.04);
+      --surface-active: rgba(0, 0, 0, 0.07);
+
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+      --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
+      --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.12);
+
+      /* Neutral Grayscale Pin (No Pure Black / Pure White) */
+      --pin-color: #64748b;
+      --pin-color-hover: #334155;
+
+      --ws-purple-dot: #9333ea;
+      --ws-purple-bg: rgba(147, 51, 234, 0.09);
+      --ws-purple-border: rgba(147, 51, 234, 0.28);
+      --ws-purple-glow: rgba(147, 51, 234, 0.22);
+      --ws-purple-text: #6b21a8;
+
+      --ws-blue-dot: #2563eb;
+      --ws-blue-bg: rgba(37, 99, 235, 0.09);
+      --ws-blue-border: rgba(37, 99, 235, 0.28);
+      --ws-blue-glow: rgba(37, 99, 235, 0.22);
+      --ws-blue-text: #1d4ed8;
+
+      --ws-pink-dot: #db2777;
+      --ws-pink-bg: rgba(219, 39, 119, 0.09);
+      --ws-pink-border: rgba(219, 39, 119, 0.28);
+      --ws-pink-glow: rgba(219, 39, 119, 0.22);
+      --ws-pink-text: #9d174d;
+
+      --ws-green-dot: #16a34a;
+      --ws-green-bg: rgba(22, 163, 74, 0.09);
+      --ws-green-border: rgba(22, 163, 74, 0.28);
+      --ws-green-glow: rgba(22, 163, 74, 0.22);
+      --ws-green-text: #166534;
+
+      --ws-orange-dot: #ea580c;
+      --ws-orange-bg: rgba(234, 88, 12, 0.09);
+      --ws-orange-border: rgba(234, 88, 12, 0.28);
+      --ws-orange-glow: rgba(234, 88, 12, 0.22);
+      --ws-orange-text: #9a3412;
+
+      --ws-cyan-dot: #0891b2;
+      --ws-cyan-bg: rgba(8, 145, 178, 0.09);
+      --ws-cyan-border: rgba(8, 145, 178, 0.28);
+      --ws-cyan-glow: rgba(8, 145, 178, 0.22);
+      --ws-cyan-text: #155e75;
+
+      --active-tint-subtle: rgba(37, 99, 235, 0.04);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: 13.5px;
+      line-height: 1.45;
+      color: var(--text-primary);
+      background-color: var(--bg-canvas);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 24px 16px;
+      transition: background-color 0.25s ease, color 0.25s ease;
+    }
+
+    /* Minimalist Top Control Pill */
+    .top-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 20px;
+      background: var(--bg-panel);
+      padding: 4px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .theme-segment {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: var(--radius-full);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .theme-segment:hover {
+      color: var(--text-primary);
+    }
+
+    .theme-segment.active {
+      background: var(--surface-active);
+      color: var(--text-primary);
+      font-weight: 500;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    /* Side Panel Container (Standard Chrome 380px frame) */
+    .side-panel-frame {
+      width: 100%;
+      max-width: 400px;
+      background: var(--bg-panel);
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: relative;
+      transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Subtle ambient colored radial glow from active workspace */
+    .side-panel-frame::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 120px;
+      background: radial-gradient(ellipse 80% 50% at 50% -10%, var(--active-glow) 0%, transparent 70%);
+      opacity: 0.22;
+      pointer-events: none;
+      transition: all 0.4s ease;
+      z-index: 0;
+    }
+
+    /* Chrome Native Mock Window Header */
+    .chrome-native-header {
+      position: relative;
+      z-index: 1;
+      height: 38px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      background: rgba(0, 0, 0, 0.04);
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      user-select: none;
+    }
+
+    .chrome-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .app-logo {
+      width: 18px;
+      height: 18px;
+      border-radius: 4px;
+      background: #475569;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .window-controls {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .win-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: var(--radius-sm);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-secondary);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .win-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    /* Side Panel Content */
+    .panel-body {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Workspace Switcher Nav (Starts directly at top) */
+    .workspace-switcher {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 12px 14px 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .workspace-switcher::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Workspace Tag Button */
+    .ws-tag {
+      position: relative;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 6px 11px;
+      border-radius: var(--radius-full);
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .ws-tag:hover:not(.active) {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    /* Active Highlight States (Dynamic Per Color) */
+    .ws-tag.active {
+      font-weight: 600;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    }
+
+    .ws-tag[data-color="purple"].active {
+      background: var(--ws-purple-bg);
+      border-color: var(--ws-purple-border);
+      color: var(--ws-purple-text);
+    }
+
+    .ws-tag[data-color="blue"].active {
+      background: var(--ws-blue-bg);
+      border-color: var(--ws-blue-border);
+      color: var(--ws-blue-text);
+    }
+
+    .ws-tag[data-color="pink"].active {
+      background: var(--ws-pink-bg);
+      border-color: var(--ws-pink-border);
+      color: var(--ws-pink-text);
+    }
+
+    .ws-tag[data-color="green"].active {
+      background: var(--ws-green-bg);
+      border-color: var(--ws-green-border);
+      color: var(--ws-green-text);
+    }
+
+    .ws-tag[data-color="orange"].active {
+      background: var(--ws-orange-bg);
+      border-color: var(--ws-orange-border);
+      color: var(--ws-orange-text);
+    }
+
+    .ws-tag[data-color="cyan"].active {
+      background: var(--ws-cyan-bg);
+      border-color: var(--ws-cyan-border);
+      color: var(--ws-cyan-text);
+    }
+
+    /* Dot Indicators */
+    .tag-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      transition: all 0.2s ease;
+    }
+
+    .dot-purple { background-color: var(--ws-purple-dot); }
+    .dot-blue { background-color: var(--ws-blue-dot); }
+    .dot-pink { background-color: var(--ws-pink-dot); }
+    .dot-green { background-color: var(--ws-green-dot); }
+    .dot-orange { background-color: var(--ws-orange-dot); }
+    .dot-cyan { background-color: var(--ws-cyan-dot); }
+
+    .ws-tag.active .dot-purple { box-shadow: 0 0 8px var(--ws-purple-glow); }
+    .ws-tag.active .dot-blue { box-shadow: 0 0 8px var(--ws-blue-glow); }
+    .ws-tag.active .dot-pink { box-shadow: 0 0 8px var(--ws-pink-glow); }
+    .ws-tag.active .dot-green { box-shadow: 0 0 8px var(--ws-green-glow); }
+    .ws-tag.active .dot-orange { box-shadow: 0 0 8px var(--ws-orange-glow); }
+    .ws-tag.active .dot-cyan { box-shadow: 0 0 8px var(--ws-cyan-glow); }
+
+    /* Plus Button */
+    .add-ws-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      border: 1px dashed var(--border-strong);
+      background: transparent;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.2s ease;
+      margin-left: 2px;
+    }
+
+    .add-ws-btn:hover {
+      border-color: var(--text-primary);
+      color: var(--text-primary);
+      background: var(--surface-hover);
+    }
+
+    /* Local Apps Secondary Pill */
+    .local-apps-pill {
+      border: 1px solid var(--border-subtle);
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 6px 10px;
+      border-radius: var(--radius-full);
+      font-size: 12.5px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-left: auto;
+      transition: all 0.15s ease;
+    }
+
+    .local-apps-pill:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+    }
+
+    .local-apps-pill.active {
+      background: var(--surface-active);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+      font-weight: 500;
+    }
+
+    /* Main Content Area */
+    .workspace-main {
+      padding: 14px 12px 6px;
+    }
+
+    /* Section Heading (Clean: Title only, no verbose badge) */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+      padding: 0 4px;
+    }
+
+    .workspace-title {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    /* Page Row List */
+    .page-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .page-item {
+      display: flex;
+      align-items: center;
+      position: relative;
+      border-radius: var(--radius-md);
+      padding: 7px 9px;
+      gap: 10px;
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+      user-select: none;
+    }
+
+    .page-item:hover {
+      background: var(--surface-hover);
+    }
+
+    /* Active Tab in Chrome: Pure subtle background, NO front vertical stroke/border */
+    .page-item.active {
+      background: var(--surface-active);
+      border-color: transparent;
+    }
+
+    /* Favicon Container */
+    .page-favicon {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .page-favicon svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    .fav-file {
+      color: var(--text-secondary);
+    }
+
+    .fav-youtube {
+      color: #ff0000;
+    }
+
+    .fav-movie {
+      background: #1f2937;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 4px;
+    }
+
+    /* Page Details */
+    .page-details {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+    }
+
+    .page-title {
+      font-size: 13px;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 1;
+    }
+
+    .page-item.active .page-title {
+      font-weight: 500;
+    }
+
+    /* Action Tools: Single Pin Control Architecture */
+    .item-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .tool-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tool-btn:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    /* Close button only visible on row hover */
+    .tool-btn.close-btn {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .page-item:hover .tool-btn.close-btn {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Unpinned items: pin button only visible on row hover */
+    .tool-btn.pin-btn:not(.is-pinned) {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Unpinned items: outline pin button only visible on row hover */
+    .tool-btn.pin-btn:not(.is-pinned) {
+      opacity: 0;
+      pointer-events: none;
+      color: var(--text-muted);
+    }
+
+    .page-item:hover .tool-btn.pin-btn:not(.is-pinned) {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .tool-btn.pin-btn:not(.is-pinned):hover {
+      color: var(--pin-color-hover);
+      background: var(--surface-hover);
+    }
+
+    /* Pinned items: strictly ONE solid pin icon always visible in neutral gray */
+    .tool-btn.pin-btn.is-pinned {
+      opacity: 1;
+      pointer-events: auto;
+      color: var(--pin-color);
+    }
+
+    .tool-btn.pin-btn.is-pinned:hover {
+      background: var(--surface-hover);
+      color: var(--pin-color-hover);
+    }
+
+    /* Add Page Row Button */
+    .add-page-action {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 10px;
+      margin-top: 4px;
+      border-radius: var(--radius-md);
+      background: transparent;
+      border: 1px dashed var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      width: 100%;
+      text-align: left;
+    }
+
+    .add-page-action:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .add-page-action svg {
+      color: var(--text-muted);
+      transition: color 0.15s ease;
+    }
+
+    .add-page-action:hover svg {
+      color: var(--text-primary);
+    }
+
+    /* Dropdown Menu Mock */
+    .menu-popover {
+      position: absolute;
+      top: 100%;
+      right: 0;
+      margin-top: 4px;
+      background: var(--bg-panel-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-md);
+      min-width: 160px;
+      padding: 4px;
+      display: none;
+      flex-direction: column;
+      z-index: 100;
+    }
+
+    .menu-popover.open {
+      display: flex;
+      animation: popIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12.5px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.12s ease;
+    }
+
+    .menu-item:hover {
+      background: var(--surface-hover);
+      color: var(--text-primary);
+    }
+
+    /* Panel Bottom Footer (Contains Settings) */
+    .panel-footer {
+      margin-top: 10px;
+      padding: 7px 12px;
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Dynamic Theme Control (Auto / Dark / Light) -->
+  <div class="top-toolbar">
+    <button class="theme-segment" data-theme-target="system" id="btnSystemTheme">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>
+      </svg>
+      跟随浏览器
+    </button>
+    <button class="theme-segment active" data-theme-target="dark" id="btnDarkTheme">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+      </svg>
+      深色
+    </button>
+    <button class="theme-segment" data-theme-target="light" id="btnLightTheme">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
+      </svg>
+      浅色
+    </button>
+  </div>
+
+  <!-- High-Fidelity Side Panel Frame -->
+  <div class="side-panel-frame" id="sidePanelContainer">
+    
+    <!-- Chrome Native Header Frame -->
+    <div class="chrome-native-header">
+      <div class="chrome-title">
+        <div class="app-logo">W</div>
+        <span>Workspace Local Apps</span>
+      </div>
+      <div class="window-controls">
+        <button class="win-btn" title="固定侧边栏">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+          </svg>
+        </button>
+        <button class="win-btn" title="关闭">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Panel Main Body -->
+    <div class="panel-body">
+      
+      <!-- Workspace Switcher Nav -->
+      <nav class="workspace-switcher" id="wsNav">
+        <button class="ws-tag active" data-id="work" data-color="blue">
+          <span class="tag-dot dot-blue"></span>
+          <span>工作</span>
+        </button>
+
+        <button class="ws-tag" data-id="entertainment" data-color="purple">
+          <span class="tag-dot dot-purple"></span>
+          <span>娱乐</span>
+        </button>
+
+        <button class="ws-tag" data-id="misc" data-color="pink">
+          <span class="tag-dot dot-pink"></span>
+          <span>1111111</span>
+        </button>
+
+        <button class="add-ws-btn" title="新建工作区">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+          </svg>
+        </button>
+
+        <button class="local-apps-pill" id="localAppsBtn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/>
+            <rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>
+          </svg>
+          <span>本地应用</span>
+        </button>
+      </nav>
+
+      <!-- Active Workspace Section -->
+      <main class="workspace-main" id="workspaceMain">
+        
+        <!-- Section Header (Clean: Title only) -->
+        <div class="section-header">
+          <h1 class="workspace-title" id="wsTitle">工作</h1>
+          
+          <div style="position: relative;">
+            <button class="icon-btn" id="menuToggleBtn" title="工作区选项">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>
+              </svg>
+            </button>
+            <div class="menu-popover" id="menuPopover">
+              <button class="menu-item">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+                </svg>
+                编辑工作区
+              </button>
+              <button class="menu-item">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+                </svg>
+                打开所有固定页面
+              </button>
+              <button class="menu-item" style="color: #ef4444;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+                </svg>
+                删除工作区
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Page List -->
+        <div class="page-list" id="pageList"></div>
+
+      </main>
+
+      <!-- Panel Footer with Settings -->
+      <footer class="panel-footer">
+        <button class="icon-btn" title="设置" id="footerSettingsBtn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+      </footer>
+
+    </div>
+  </div>
+
+  <script>
+    const workspaceData = {
+      work: {
+        name: "工作",
+        color: "blue",
+        pages: [
+          {
+            title: "GitHub - workspace-extension/pulls",
+            icon: `<svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0 0 22 12.017C22 6.484 17.522 2 12 2z"/></svg>`,
+            pinned: true,
+            active: true
+          },
+          {
+            title: "Linear - Issue Tracker & Sprints",
+            icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"/></svg>`,
+            pinned: true,
+            active: false
+          },
+          {
+            title: "Chrome Extension Developer Documentation",
+            icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`,
+            pinned: false,
+            active: false
+          }
+        ]
+      },
+      entertainment: {
+        name: "娱乐",
+        color: "purple",
+        pages: [
+          {
+            title: "美剧迷 - 美剧大全,最新美剧免费下载,在线看美剧",
+            icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>`,
+            pinned: true,
+            active: false
+          },
+          {
+            title: "(3) YouTube",
+            icon: `<svg viewBox="0 0 24 24" fill="#ff0000" width="18" height="18"><path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>`,
+            pinned: false,
+            active: false
+          },
+          {
+            title: "《流人第六季》Slow Horses Season 6 网盘/迅雷下载/在线观看-罪案/动作谍战-...",
+            icon: `<div class="fav-movie">M</div>`,
+            pinned: false,
+            active: true
+          }
+        ]
+      },
+      misc: {
+        name: "1111111",
+        color: "pink",
+        pages: [
+          {
+            title: "Notion - 个人备忘录与日常清单",
+            icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M4 4v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.342a2 2 0 0 0-.602-1.43l-4.44-4.342A2 2 0 0 0 13.56 2H6a2 2 0 0 0-2 2z"/></svg>`,
+            pinned: false,
+            active: true
+          },
+          {
+            title: "Bilibili 视频搜索",
+            icon: `<svg viewBox="0 0 24 24" fill="#00aeec" width="18" height="18"><rect width="20" height="14" x="2" y="6" rx="3"/><path d="m9 2 2 3"/><path d="m15 2-2 3"/></svg>`,
+            pinned: false,
+            active: false
+          }
+        ]
+      }
+    };
+
+    const colorTokens = {
+      purple: { dot: "var(--ws-purple-dot)", bg: "var(--ws-purple-bg)", border: "var(--ws-purple-border)", glow: "var(--ws-purple-glow)", text: "var(--ws-purple-text)" },
+      blue: { dot: "var(--ws-blue-dot)", bg: "var(--ws-blue-bg)", border: "var(--ws-blue-border)", glow: "var(--ws-blue-glow)", text: "var(--ws-blue-text)" },
+      pink: { dot: "var(--ws-pink-dot)", bg: "var(--ws-pink-bg)", border: "var(--ws-pink-border)", glow: "var(--ws-pink-glow)", text: "var(--ws-pink-text)" },
+      green: { dot: "var(--ws-green-dot)", bg: "var(--ws-green-bg)", border: "var(--ws-green-border)", glow: "var(--ws-green-glow)", text: "var(--ws-green-text)" },
+      orange: { dot: "var(--ws-orange-dot)", bg: "var(--ws-orange-bg)", border: "var(--ws-orange-border)", glow: "var(--ws-orange-glow)", text: "var(--ws-orange-text)" },
+      cyan: { dot: "var(--ws-cyan-dot)", bg: "var(--ws-cyan-bg)", border: "var(--ws-cyan-border)", glow: "var(--ws-cyan-glow)", text: "var(--ws-cyan-text)" }
+    };
+
+    let currentWorkspaceId = "work";
+
+    function updateWorkspaceColorTheme(colorName) {
+      const tokens = colorTokens[colorName] || colorTokens.blue;
+      const root = document.documentElement;
+      root.style.setProperty('--active-dot', tokens.dot);
+      root.style.setProperty('--active-bg', tokens.bg);
+      root.style.setProperty('--active-border', tokens.border);
+      root.style.setProperty('--active-glow', tokens.glow);
+      root.style.setProperty('--active-text', tokens.text);
+    }
+
+    function renderWorkspace(id) {
+      currentWorkspaceId = id;
+      const data = workspaceData[id];
+      if (!data) return;
+
+      updateWorkspaceColorTheme(data.color);
+
+      document.querySelectorAll('.ws-tag').forEach(tag => {
+        if (tag.getAttribute('data-id') === id) {
+          tag.classList.add('active');
+        } else {
+          tag.classList.remove('active');
+        }
+      });
+      document.getElementById('localAppsBtn').classList.remove('active');
+
+      document.getElementById('wsTitle').textContent = data.name;
+
+      const pageList = document.getElementById('pageList');
+      pageList.innerHTML = '';
+
+      data.pages.forEach((p, idx) => {
+        const item = document.createElement('div');
+        item.className = `page-item ${p.active ? 'active' : ''}`;
+        item.setAttribute('data-idx', idx);
+
+        item.innerHTML = `
+          <div class="page-favicon">${p.icon}</div>
+          <div class="page-details">
+            <span class="page-title" title="${p.title}">${p.title}</span>
+          </div>
+          <div class="item-actions">
+            <button class="tool-btn pin-btn ${p.pinned ? 'is-pinned' : ''}" title="${p.pinned ? '取消固定' : '固定页面'}" onclick="togglePin(event, ${idx})">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="${p.pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2">
+                <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+              </svg>
+            </button>
+            <button class="tool-btn close-btn" title="关闭页面" onclick="removePage(event, ${idx})">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+        `;
+
+        item.addEventListener('click', () => {
+          data.pages.forEach(pg => pg.active = false);
+          p.active = true;
+          renderWorkspace(currentWorkspaceId);
+        });
+
+        pageList.appendChild(item);
+      });
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'add-page-action';
+      addBtn.id = 'addPageBtn';
+      addBtn.innerHTML = `
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        <span>添加页面</span>
+      `;
+      addBtn.onclick = () => {
+        data.pages.push({
+          title: "新标签页 - " + new Date().toLocaleTimeString(),
+          icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="18" height="18"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>`,
+          pinned: false,
+          active: true
+        });
+        data.pages.forEach((pg, i) => { if (i !== data.pages.length - 1) pg.active = false; });
+        renderWorkspace(currentWorkspaceId);
+      };
+      pageList.appendChild(addBtn);
+    }
+
+    function togglePin(e, idx) {
+      e.stopPropagation();
+      const page = workspaceData[currentWorkspaceId].pages[idx];
+      page.pinned = !page.pinned;
+      renderWorkspace(currentWorkspaceId);
+    }
+
+    function removePage(e, idx) {
+      e.stopPropagation();
+      workspaceData[currentWorkspaceId].pages.splice(idx, 1);
+      renderWorkspace(currentWorkspaceId);
+    }
+
+    document.querySelectorAll('.ws-tag').forEach(tag => {
+      tag.addEventListener('click', () => {
+        const id = tag.getAttribute('data-id');
+        renderWorkspace(id);
+      });
+    });
+
+    const btnSystem = document.getElementById('btnSystemTheme');
+    const btnDark = document.getElementById('btnDarkTheme');
+    const btnLight = document.getElementById('btnLightTheme');
+    const rootEl = document.documentElement;
+
+    function applyTheme(mode) {
+      [btnSystem, btnDark, btnLight].forEach(b => b.classList.remove('active'));
+      if (mode === 'system') {
+        btnSystem.classList.add('active');
+        rootEl.removeAttribute('data-theme');
+      } else if (mode === 'dark') {
+        btnDark.classList.add('active');
+        rootEl.setAttribute('data-theme', 'dark');
+      } else if (mode === 'light') {
+        btnLight.classList.add('active');
+        rootEl.setAttribute('data-theme', 'light');
+      }
+      updateWorkspaceColorTheme(workspaceData[currentWorkspaceId].color);
+    }
+
+    btnSystem.addEventListener('click', () => applyTheme('system'));
+    btnDark.addEventListener('click', () => applyTheme('dark'));
+    btnLight.addEventListener('click', () => applyTheme('light'));
+
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if (!rootEl.getAttribute('data-theme')) {
+        updateWorkspaceColorTheme(workspaceData[currentWorkspaceId].color);
+      }
+    });
+
+    const menuBtn = document.getElementById('menuToggleBtn');
+    const popover = document.getElementById('menuPopover');
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      popover.classList.toggle('open');
+    });
+    document.addEventListener('click', () => popover.classList.remove('open'));
+
+    document.getElementById('localAppsBtn').addEventListener('click', () => {
+      document.querySelectorAll('.ws-tag').forEach(t => t.classList.remove('active'));
+      document.getElementById('localAppsBtn').classList.add('active');
+      document.getElementById('wsTitle').textContent = "本地应用";
+      const pageList = document.getElementById('pageList');
+      pageList.innerHTML = `
+        <div class="page-item active">
+          <div class="page-favicon" style="background:#22c55e;color:#fff;border-radius:4px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;">VS</div>
+          <div class="page-details">
+            <span class="page-title">VS Code (workspace-extension)</span>
+          </div>
+          <span style="font-size:11px;color:#22c55e;font-weight:500;">运行中</span>
+        </div>
+        <div class="page-item">
+          <div class="page-favicon" style="background:#64748b;color:#fff;border-radius:4px;width:20px;height:20px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;">DB</div>
+          <div class="page-details">
+            <span class="page-title">PostgreSQL Client</span>
+          </div>
+          <span style="font-size:11px;color:var(--text-muted);">未运行</span>
+        </div>
+      `;
+    });
+
+    renderWorkspace('work');
+  </script>
+</body>
+</html>

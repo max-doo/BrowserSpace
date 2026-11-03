@@ -11,7 +11,6 @@ type Session = {
   active: Record<string, string>;
   recent: Record<string, number>;
   opened: Record<string, number>;
-  windows: Record<string, number>;
 };
 type GroupSnapshot = {
   workspaceId: string;
@@ -25,7 +24,6 @@ const initialSession = (): Session => ({
   active: {},
   recent: {},
   opened: {},
-  windows: {},
 });
 export class WorkspaceService {
   constructor(private api: typeof chrome) {}
@@ -259,7 +257,7 @@ export class WorkspaceService {
       ],
       shortcuts: [],
       apps: [],
-      settings: { autoGroup: false, mode: "groups" },
+      settings: { autoGroup: false },
     };
     await this.api.storage.local.set({ config });
     return config;
@@ -303,26 +301,46 @@ export class WorkspaceService {
     )
       ? session.active[windowId]
       : config.workspaces[0].id;
+    const mappedTabs = tabs
+      .filter((t) => t.id !== undefined)
+      .map((t) => ({
+        id: t.id!,
+        title: t.title || "新标签页",
+        url: t.url || t.pendingUrl || "",
+        favicon: t.favIconUrl,
+        active: t.active,
+        loading: t.status === "loading",
+        pinned: t.pinned,
+        groupId: t.groupId,
+        appId: Object.entries(session.opened).find(([key, id]) => key.startsWith(`${windowId}:app:`) && id === t.id)?.[0].slice(`${windowId}:app:`.length),
+        workspaceId: session.bindings.find(
+          (b) => b.windowId === windowId && b.groupId === t.groupId,
+        )?.workspaceId,
+      }));
+    const iconSources = ((await this.api.storage.local.get("iconSources")).iconSources || {}) as View["iconSources"];
+    let iconsChanged = false;
+    for (const tab of mappedTabs) {
+      if (!tab.favicon || tab.favicon.length > 8192 || !/^(https?:\/\/|data:image\/)/i.test(tab.favicon)) continue;
+      const keys = config.shortcuts.filter((s) => s.workspaceId === tab.workspaceId && s.url === tab.url).map((s) => `page:${s.id}`);
+      if (tab.appId) keys.push(`app:${tab.appId}`);
+      for (const key of keys) {
+        if (iconSources[key]?.iconUrl === tab.favicon && iconSources[key]?.pageUrl === tab.url) continue;
+        const previous = iconSources[key];
+        let image: string | undefined;
+        try {
+          if (previous && new URL(previous.pageUrl).origin === new URL(tab.url).origin) image = previous.image;
+        } catch { /* Invalid old addresses cannot supply an icon. */ }
+        iconSources[key] = { pageUrl: tab.url, iconUrl: tab.favicon, ...(image ? { image } : {}) };
+        iconsChanged = true;
+      }
+    }
+    if (iconsChanged) await this.api.storage.local.set({ iconSources });
     return {
       config,
       activeId,
       windowId,
-      tabs: tabs
-        .filter((t) => t.id !== undefined)
-        .map((t) => ({
-          id: t.id!,
-          title: t.title || "新标签页",
-          url: t.url || t.pendingUrl || "",
-          favicon: t.favIconUrl,
-          active: t.active,
-          loading: t.status === "loading",
-          pinned: t.pinned,
-          groupId: t.groupId,
-          appId: Object.entries(session.opened).find(([key, id]) => key.startsWith(`${windowId}:app:`) && id === t.id)?.[0].slice(`${windowId}:app:`.length),
-          workspaceId: session.bindings.find(
-            (b) => b.windowId === windowId && b.groupId === t.groupId,
-          )?.workspaceId,
-        })),
+      tabs: mappedTabs,
+      iconSources,
       unboundGroups: groups
         .filter(
           (g) =>
@@ -339,6 +357,36 @@ export class WorkspaceService {
   }
   async active(windowId: number) {
     return (await this.view(windowId)).activeId;
+  }
+  async cacheLocalAppIcon(tabId: number) {
+    const tab = await this.api.tabs.get(tabId);
+    const session = await this.session();
+    const appKey = Object.entries(session.opened).find(([key, id]) => key.startsWith(`${tab.windowId}:app:`) && id === tabId)?.[0];
+    if (!appKey || !tab.url || !tab.favIconUrl) return false;
+    let page: URL, icon: URL;
+    try {
+      page = new URL(tab.url);
+      icon = new URL(tab.favIconUrl);
+    } catch { return false; }
+    if (page.origin !== icon.origin || !["http:", "https:"].includes(icon.protocol) ||
+      !["localhost", "127.0.0.1", "[::1]"].includes(icon.hostname) || icon.username || icon.password) return false;
+    const response = await fetch(icon.href, { cache: "no-cache", credentials: "omit", redirect: "error", signal: AbortSignal.timeout(3000) });
+    if (!response.ok) return false;
+    const blob = await response.blob();
+    const mime = blob.type.split(";")[0].toLowerCase();
+    if (!blob.size || blob.size > 131072 || !/^image\/(png|jpeg|gif|webp|x-icon|vnd\.microsoft\.icon|svg\+xml)$/.test(mime)) return false;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+    const image = `data:${mime};base64,${btoa(binary)}`;
+    const current = await this.api.tabs.get(tabId);
+    if (current.url !== tab.url || current.favIconUrl !== tab.favIconUrl) return false;
+    const sources = ((await this.api.storage.local.get("iconSources")).iconSources || {}) as View["iconSources"];
+    const key = `app:${appKey.slice(`${tab.windowId}:app:`.length)}`;
+    if (sources[key]?.image === image && sources[key]?.pageUrl === tab.url && sources[key]?.iconUrl === tab.favIconUrl) return false;
+    sources[key] = { pageUrl: tab.url, iconUrl: tab.favIconUrl, image };
+    await this.api.storage.local.set({ iconSources: sources });
+    return true;
   }
   async add(windowId: number, workspaceId: string, tabId: number, expectedGroupId?: number) {
     const config = await this.config(),
@@ -374,56 +422,9 @@ export class WorkspaceService {
     await this.api.storage.session.set({ runtime: session });
   }
   async activate(windowId: number, id: string): Promise<number> {
-    const view = await this.view(windowId),
-      session = await this.session();
+    const view = await this.view(windowId);
     if (!view.config.workspaces.some((w) => w.id === id))
       throw new Error("工作区不存在");
-    if (view.config.settings.mode === "windows") {
-      const binding = session.bindings.find((b) => b.workspaceId === id);
-      let target: number | undefined = session.windows[id] ?? binding?.windowId;
-      if (target !== undefined) {
-        try {
-          const targetWindow = await this.api.windows.get(target);
-          if (targetWindow.type !== "normal" || targetWindow.incognito)
-            target = undefined;
-        } catch {
-          target = undefined;
-        }
-      }
-      const shared =
-        target === windowId &&
-        view.tabs.some((t) => t.workspaceId && t.workspaceId !== id);
-      const claimed = Object.entries(session.windows).some(
-        ([workspace, target]) => workspace !== id && target === windowId,
-      );
-      if (
-        shared ||
-        (target === undefined &&
-          (claimed ||
-            view.tabs.some((t) => t.workspaceId && t.workspaceId !== id)))
-      ) {
-        const created = await this.api.windows.create({
-          type: "normal",
-          focused: true,
-          url: "about:blank",
-        });
-        if (created?.id === undefined) throw new Error("窗口创建失败");
-        target = created.id;
-        if (binding) {
-          await this.api.tabGroups.move(binding.groupId, {
-            windowId: target,
-            index: 0,
-          });
-          const blank = created.tabs?.[0];
-          if (blank?.id !== undefined && blank.url === "about:blank")
-            await this.api.tabs.remove(blank.id);
-        }
-      }
-      windowId = target ?? windowId;
-      session.windows[id] = windowId;
-      await this.api.storage.session.set({ runtime: session });
-      await this.api.windows.update(windowId, { focused: true });
-    }
     const fresh = await this.view(windowId),
       current = await this.session();
     current.active[windowId] = id;
@@ -469,8 +470,6 @@ export class WorkspaceService {
   }
   async open(windowId: number, workspaceId: string, url: string, key: string) {
     validUrl(url);
-    if ((await this.config()).settings.mode === "windows")
-      windowId = await this.activate(windowId, workspaceId);
     const view = await this.view(windowId),
       session = await this.session();
     const existing =
@@ -598,6 +597,15 @@ export class WorkspaceService {
           await this.orderGroups(windowId, config, session);
         }
         break;
+      case "TAB_CREATE_BLANK": {
+        requireWorkspace(action.workspaceId);
+        const tab = await this.api.tabs.create({ windowId, url: "about:blank", active: false });
+        if (tab.id === undefined) throw new Error("标签创建失败");
+        await this.add(windowId, action.workspaceId, tab.id, -1);
+        await this.activate(windowId, action.workspaceId);
+        await this.api.tabs.update(tab.id, { active: true });
+        break;
+      }
       case "TAB_ADD": {
         requireWorkspace(action.workspaceId);
         const tabId = action.tabId ?? view.tabs.find((t) => t.active)?.id;
@@ -608,14 +616,6 @@ export class WorkspaceService {
         const current = await this.api.tabs.get(tabId);
         if (current.windowId !== windowId || current.groupId !== -1)
           throw new Error("标签分组已发生变化，请刷新后重试");
-        if (config.settings.mode === "windows") {
-          const target = await this.activate(windowId, action.workspaceId);
-          if (target !== windowId) {
-            await this.api.tabs.move(tabId, { windowId: target, index: -1 });
-            await this.add(target, action.workspaceId, tabId, -1);
-            break;
-          }
-        }
         await this.add(windowId, action.workspaceId, tabId, -1);
         break;
       }
@@ -629,14 +629,6 @@ export class WorkspaceService {
         if (current.windowId !== windowId || current.groupId !== tab.groupId)
           throw new Error("标签分组已发生变化，请刷新后重试");
         if (action.workspaceId === action.sourceWorkspaceId) break;
-        if (config.settings.mode === "windows") {
-          const target = await this.activate(windowId, action.workspaceId);
-          if (target !== windowId) {
-            await this.api.tabs.move(action.tabId, { windowId: target, index: -1 });
-            await this.add(target, action.workspaceId, action.tabId, -1);
-            break;
-          }
-        }
         await this.add(windowId, action.workspaceId, action.tabId, tab.groupId);
         break;
       }
@@ -715,6 +707,21 @@ export class WorkspaceService {
         await this.save(config, session);
         break;
       }
+      case "SHORTCUT_MOVE": {
+        requireWorkspace(action.workspaceId);
+        const items = config.shortcuts.filter((s) => s.workspaceId === action.workspaceId);
+        const source = items.findIndex((s) => s.id === action.id);
+        const target = items.findIndex((s) => s.id === action.targetId);
+        if (source < 0 || target < 0) throw new Error("固定页面不存在或不属于当前工作区");
+        if (source === target) break;
+        const [item] = items.splice(source, 1);
+        const targetIndex = items.findIndex((s) => s.id === action.targetId);
+        items.splice(targetIndex + (action.after ? 1 : 0), 0, item);
+        let index = 0;
+        config.shortcuts = config.shortcuts.map((s) => s.workspaceId === action.workspaceId ? items[index++] : s);
+        await this.save(config, session);
+        break;
+      }
       case "SHORTCUT_REMOVE":
         config.shortcuts = config.shortcuts.filter((s) => s.id !== action.id);
         await this.save(config, session);
@@ -757,8 +764,9 @@ export class WorkspaceService {
     return this.view(originWindowId);
   }
   async activated(tabId: number, windowId: number) {
+    await this.reconcileGroups(windowId);
     const view = await this.view(windowId),
-      tab = view.tabs.find((t) => t.id === tabId);
+      tab = view.tabs.find((t) => t.id === tabId && t.active);
     if (!tab?.workspaceId) return;
     const session = await this.session();
     session.active[windowId] = tab.workspaceId;

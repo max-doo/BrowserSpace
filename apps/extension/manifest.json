@@ -5,6 +5,7 @@
   "version": "0.1.0",
   "minimum_chrome_version": "116",
   "permissions": ["tabs", "tabGroups", "storage", "sidePanel", "nativeMessaging", "contextMenus", "favicon"],
+  "host_permissions": ["*://localhost/*", "*://127.0.0.1/*", "*://[::1]/*"],
   "commands": {
     "next-workspace": { "description": "下一个工作区" },
     "previous-workspace": { "description": "上一个工作区" }

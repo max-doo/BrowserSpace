@@ -312,3 +312,10 @@ func TestDiscoverURLs(t *testing.T) {
 		t.Fatalf("unexpected URLs: %v", urls)
 	}
 }
+
+func TestDirectoryPickerRejectsUnexpectedPayload(t *testing.T) {
+	response := forward(testRequest("PICK_DIRECTORY", map[string]string{"command": "unexpected"}))
+	if response.OK || response.Error == nil || response.Error.Code != "INVALID_REQUEST" {
+		t.Fatalf("unexpected response: %+v", response)
+	}
+}

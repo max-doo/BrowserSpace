@@ -22,7 +22,7 @@ export type Shortcut = {
   name: string;
   url: string;
 };
-export type Settings = { autoGroup: boolean; mode: "groups" | "windows" };
+export type Settings = { autoGroup: boolean };
 export type Config = {
   version: 1;
   workspaces: Workspace[];
@@ -47,6 +47,7 @@ export type View = {
   activeId: string;
   windowId: number;
   tabs: Tab[];
+  iconSources: Record<string, { pageUrl: string; iconUrl: string; image?: string }>;
   unboundGroups: { id: number; title: string; color: Color; tabCount: number }[];
 };
 export type AppConfig = {
@@ -76,6 +77,7 @@ export type Action =
   | { type: "WORKSPACE_ACTIVATE"; id: string }
   | { type: "WORKSPACE_REORDER"; ids: string[] }
   | { type: "TAB_ADD"; workspaceId: string; tabId?: number }
+  | { type: "TAB_CREATE_BLANK"; workspaceId: string }
   | { type: "TAB_MOVE_WORKSPACE"; workspaceId: string; sourceWorkspaceId: string; tabId: number }
   | { type: "TAB_FOCUS"; tabId: number }
   | { type: "TAB_REMOVE"; tabId: number; close: boolean }
@@ -89,6 +91,7 @@ export type Action =
       url: string;
       id?: string;
     }
+  | { type: "SHORTCUT_MOVE"; workspaceId: string; id: string; targetId: string; after: boolean }
   | { type: "SHORTCUT_REMOVE"; id: string }
   | { type: "SHORTCUT_OPEN"; id: string }
   | { type: "WORKSPACE_RESTORE"; id: string }
@@ -98,6 +101,7 @@ export type Action =
   | {
       type: "NATIVE";
       method:
+        | "PICK_DIRECTORY"
         | "APP_LIST"
         | "APP_STATUS"
         | "APP_START"
@@ -200,7 +204,6 @@ export function validateConfig(value: unknown): Config {
     apps,
     settings: {
       autoGroup: c.settings?.autoGroup === true,
-      mode: c.settings?.mode === "windows" ? "windows" : "groups",
     },
   };
 }
@@ -222,6 +225,7 @@ export function isAction(input: unknown): input is Action {
     WORKSPACE_ACTIVATE: ["id"],
     WORKSPACE_REORDER: ["ids"],
     TAB_ADD: ["workspaceId", "tabId"],
+    TAB_CREATE_BLANK: ["workspaceId"],
     TAB_MOVE_WORKSPACE: ["workspaceId", "sourceWorkspaceId", "tabId"],
     TAB_FOCUS: ["tabId"],
     TAB_REMOVE: ["tabId", "close"],
@@ -229,6 +233,7 @@ export function isAction(input: unknown): input is Action {
     GROUP_ADOPT: ["workspaceId", "groupId"],
     GROUP_IMPORT: ["groupId"],
     SHORTCUT_SAVE: ["id", "workspaceId", "name", "url"],
+    SHORTCUT_MOVE: ["workspaceId", "id", "targetId", "after"],
     SHORTCUT_REMOVE: ["id"],
     SHORTCUT_OPEN: ["id"],
     WORKSPACE_RESTORE: ["id"],
@@ -267,6 +272,8 @@ export function isAction(input: unknown): input is Action {
       );
     case "TAB_ADD":
       return str("workspaceId") && int("tabId", true);
+    case "TAB_CREATE_BLANK":
+      return str("workspaceId");
     case "TAB_MOVE_WORKSPACE":
       return str("workspaceId") && str("sourceWorkspaceId") && int("tabId");
     case "TAB_FOCUS":
@@ -279,14 +286,15 @@ export function isAction(input: unknown): input is Action {
       return str("workspaceId") && int("groupId");
     case "GROUP_IMPORT":
       return int("groupId");
+    case "SHORTCUT_MOVE":
+      return str("workspaceId") && str("id") && str("targetId") && typeof a.after === "boolean";
     case "SHORTCUT_SAVE":
       return str("id", true) && str("workspaceId") && str("name") && str("url");
     case "SETTINGS":
       return Boolean(
         a.settings &&
         typeof a.settings === "object" &&
-        typeof (a.settings as Settings).autoGroup === "boolean" &&
-        ["groups", "windows"].includes((a.settings as Settings).mode),
+        typeof (a.settings as Settings).autoGroup === "boolean",
       );
     case "IMPORT":
       try {
@@ -304,6 +312,7 @@ export function isAction(input: unknown): input is Action {
     case "NATIVE":
       return (
         [
+          "PICK_DIRECTORY",
           "APP_LIST",
           "APP_STATUS",
           "APP_START",
@@ -315,7 +324,7 @@ export function isAction(input: unknown): input is Action {
         ].includes(String(a.method)) &&
         str("appId", true) &&
         str("workspaceId", true) &&
-        (a.method === "APP_LIST" || typeof a.appId === "string") &&
+        (["APP_LIST", "PICK_DIRECTORY"].includes(String(a.method)) || typeof a.appId === "string") &&
         (a.method !== "APP_REGISTER" ||
           Boolean(a.config && typeof a.config === "object"))
       );
