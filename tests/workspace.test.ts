@@ -664,7 +664,7 @@ describe("浏览器分组双向同步", () => {
     });
     expect(f.groups.find((g) => g.id === 20)?.title).toBe("Other");
   });
-  it("浏览器激活标签同步选中项；关闭分组保留保存页面和工作区", async () => {
+  it("浏览器激活标签同步选中项；删除分组同步删除工作区及其入口", async () => {
     const f = fixture(),
       first = (await f.service.view(1)).activeId;
     await f.service.add(1, first, 1);
@@ -684,16 +684,83 @@ describe("浏览器分组双向同步", () => {
     await f.api.tabs.update(1, { active: true });
     await f.service.activated(1, 1);
     expect((await f.service.view(1)).activeId).toBe(first);
+    await f.service.execute({ type: "APP_LINK", appId: "app-1", workspaceId: first }, 1);
+    const group = f.groups.find((g) => g.id === 10)!;
     f.groups.splice(
       f.groups.findIndex((g) => g.id === 10),
       1,
     );
     f.tabs[0].groupId = -1;
-    await f.service.syncGroups(1);
+    // 标签事件触发的 VIEW 可能先清除 session 绑定。
+    await f.service.execute({ type: "VIEW" }, 1);
+    expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(true);
     const view = await f.service.view(1);
     expect(view.tabs[0].workspaceId).toBeUndefined();
-    expect(view.config.workspaces.some((w) => w.id === first)).toBe(true);
+    expect(view.config.workspaces.some((w) => w.id === first)).toBe(false);
+    expect(view.config.shortcuts).toHaveLength(0);
+    expect(view.config.apps).toHaveLength(0);
+    expect(view.activeId).toBe(view.config.workspaces[0].id);
+    expect(f.local.groupSnapshots).not.toEqual(expect.arrayContaining([expect.objectContaining({ workspaceId: first })]));
+    expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(false);
+    expect((await f.service.config()).workspaces).toHaveLength(1);
+  });
+  it("删除最后一个分组时移除旧工作区，并保留新的空白工作区", async () => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    const group = f.groups.find((g) => g.id === 10)!;
+    f.groups.splice(f.groups.indexOf(group), 1);
+    await f.api.tabs.remove(1);
+    expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(true);
+    const view = await f.service.execute({ type: "VIEW" }, 1);
+    expect(view.config.workspaces).toHaveLength(1);
+    expect(view.config.workspaces[0]).toMatchObject({ name: "工作区", color: "blue" });
+    expect(view.activeId).not.toBe(id);
+  });
+  it("同一工作区在其他窗口仍有分组时保留工作区和固定入口", async () => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    await f.service.add(2, id, 2);
+    await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: id, name: "保存页面", url: "https://example.org/" }, 1);
+    const group = f.groups.find((g) => g.id === 10)!;
+    f.groups.splice(f.groups.indexOf(group), 1);
+    f.tabs[0].groupId = -1;
+    expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(false);
+    const view = await f.service.view(2);
+    expect(view.config.workspaces[0].id).toBe(id);
     expect(view.config.shortcuts).toHaveLength(1);
+    expect(view.tabs.find((t) => t.id === 2)?.workspaceId).toBe(id);
+  });
+  it("跨窗口移动触发的移除事件不会删除工作区", async () => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    const group = structuredClone(f.groups.find((g) => g.id === 10)!);
+    await f.api.tabGroups.move(group.id, { windowId: 2, index: 0 });
+    expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(false);
+    await f.service.reconcileGroups(2);
+    expect((await f.service.view(2)).tabs.find((t) => t.id === 1)?.workspaceId).toBe(id);
+  });
+  it("窗口已经关闭时不因分组移除而删除持久配置", async () => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    const group = f.groups.find((g) => g.id === 10)!;
+    f.groups.splice(f.groups.indexOf(group), 1);
+    f.api.windows.get = async () => { throw new Error("No window"); };
+    expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(false);
+    expect((await f.service.config()).workspaces[0].id).toBe(id);
+  });
+  it("扩展重载后可用有效快照处理删除；浏览器重启后不使用旧分组 ID", async () => {
+    for (const restarted of [false, true]) {
+      const f = fixture(), id = (await f.service.view(1)).activeId;
+      await f.service.add(1, id, 1);
+      await f.service.view(1);
+      const group = f.groups.find((g) => g.id === 10)!;
+      f.groups.splice(f.groups.indexOf(group), 1);
+      f.tabs[0].groupId = -1;
+      delete f.session.runtime;
+      if (restarted) await f.service.invalidateGroupIds();
+      expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(!restarted);
+      expect((await f.service.config()).workspaces.some((w) => w.id === id)).toBe(restarted);
+    }
   });
   it("跨分组激活时同步工作区，并忽略过期事件和未分组标签", async () => {
     const f = fixture();

@@ -275,7 +275,7 @@ svg {
    ========================================================================== */
 .panel {
   position: relative;
-  min-height: 100dvh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
@@ -526,6 +526,8 @@ main {
   position: relative;
   z-index: 1;
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: 14px 12px 6px;
 }
 .section-heading {
@@ -696,6 +698,7 @@ main {
 
 /* Panel Footer (Bottom Bar with Settings) */
 .panel-footer {
+  flex-shrink: 0;
   margin-top: auto;
   padding: 8px 12px;
   border-top: 1px solid var(--line);
@@ -718,16 +721,29 @@ main {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin-right: auto;
   padding: 5px 7px;
   border-radius: 6px;
   background: transparent;
   color: var(--muted);
   font-size: var(--font-caption);
 }
+.panel-footer > .view-switch + .icon-button { margin-right: auto; }
 .view-switch:hover { background: var(--surface-hover); color: inherit; }
-.grouped-view { display: flex; flex-direction: column; gap: 4px; }
-.workspace-group { position: relative; min-width: 0; border-bottom: 1px solid var(--line); padding: 2px 0 8px; }
+.grouped-view { display: flex; flex-direction: column; gap: 6px; }
+
+/* Workspace Group Color Mapping for Rail and Tag Background */
+.workspace-group[data-color="purple"] { --group-color-dot: var(--ws-purple-dot); --group-color-bg: var(--ws-purple-bg); --group-color-border: var(--ws-purple-border); --group-color-glow: var(--ws-purple-glow); --group-color-text: var(--ws-purple-text); }
+.workspace-group[data-color="blue"]   { --group-color-dot: var(--ws-blue-dot);   --group-color-bg: var(--ws-blue-bg);   --group-color-border: var(--ws-blue-border);   --group-color-glow: var(--ws-blue-glow);   --group-color-text: var(--ws-blue-text); }
+.workspace-group[data-color="pink"]   { --group-color-dot: var(--ws-pink-dot);   --group-color-bg: var(--ws-pink-bg);   --group-color-border: var(--ws-pink-border);   --group-color-glow: var(--ws-pink-glow);   --group-color-text: var(--ws-pink-text); }
+.workspace-group[data-color="green"]  { --group-color-dot: var(--ws-green-dot);  --group-color-bg: var(--ws-green-bg);  --group-color-border: var(--ws-green-border);  --group-color-glow: var(--ws-green-glow);  --group-color-text: var(--ws-green-text); }
+.workspace-group[data-color="orange"] { --group-color-dot: var(--ws-orange-dot); --group-color-bg: var(--ws-orange-bg); --group-color-border: var(--ws-orange-border); --group-color-glow: var(--ws-orange-glow); --group-color-text: var(--ws-orange-text); }
+.workspace-group[data-color="cyan"]   { --group-color-dot: var(--ws-cyan-dot);   --group-color-bg: var(--ws-cyan-bg);   --group-color-border: var(--ws-cyan-border);   --group-color-glow: var(--ws-cyan-glow);   --group-color-text: var(--ws-cyan-text); }
+.workspace-group[data-color="red"]    { --group-color-dot: var(--ws-red-dot);    --group-color-bg: var(--ws-red-bg);    --group-color-border: var(--ws-red-border);    --group-color-glow: var(--ws-red-glow);    --group-color-text: var(--ws-red-text); }
+.workspace-group[data-color="yellow"] { --group-color-dot: var(--ws-yellow-dot); --group-color-bg: var(--ws-yellow-bg); --group-color-border: var(--ws-yellow-border); --group-color-glow: var(--ws-yellow-glow); --group-color-text: var(--ws-yellow-text); }
+.workspace-group[data-color="grey"]   { --group-color-dot: var(--ws-grey-dot);   --group-color-bg: var(--ws-grey-bg);   --group-color-border: var(--ws-grey-border);   --group-color-glow: var(--ws-grey-glow);   --group-color-text: var(--ws-grey-text); }
+
+.workspace-group { position: relative; min-width: 0; padding: 2px 0 6px; margin-bottom: 8px; }
+.workspace-group:has(> .group-heading .group-toggle[aria-expanded="false"]) { padding-bottom: 0; margin-bottom: 0; }
 .workspace-group.drop-before::before, .workspace-group.drop-after::after {
   content: "";
   position: absolute;
@@ -739,28 +755,121 @@ main {
 }
 .workspace-group.drop-before::before { top: -3px; }
 .workspace-group.drop-after::after { bottom: -3px; }
-.group-heading { display: flex; align-items: center; gap: 4px; min-width: 0; }
+
+.group-heading {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  border-radius: 7px;
+  padding: 1px 4px 1px 0;
+  transition: background 0.15s ease;
+}
 .group-heading > .menu, .group-heading > .icon-button { flex-shrink: 0; }
 .group-heading[draggable="true"] { cursor: grab; }
 .group-heading[draggable="true"]:active { cursor: grabbing; }
+
+/* In list view: default heading line is transparent */
+.grouped-view .group-heading {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 2px 6px 2px 4px;
+}
+
+/* When selected: the entire heading row gets the workspace background color (no border) */
+.grouped-view .workspace-group.is-current .group-heading {
+  background: var(--group-color-bg);
+  border: none;
+  box-shadow: none;
+}
+.grouped-view .group-apps.is-current .group-heading {
+  background: var(--surface-active);
+  border: none;
+  box-shadow: none;
+}
+
 .group-toggle {
   min-width: 0;
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 8px 5px;
+  gap: 6px;
+  padding: 3px 0;
   border-radius: 7px;
   text-align: left;
   background: transparent;
   font-size: var(--font-section);
   font-weight: 600;
 }
-.group-toggle:hover { background: var(--surface-hover); }
+.grouped-view .group-toggle:hover { background: transparent; }
 .group-toggle > svg:first-child { color: var(--muted); flex-shrink: 0; }
-.group-toggle > span:not(.dot):not(.current-label) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.current-label { margin-left: auto; color: var(--muted); font-size: var(--font-caption); font-weight: 400; flex-shrink: 0; }
-.group-content { padding-left: 22px; }
+
+/* List View Only: Inactive Workspace Title Tag Chip (only text has background) */
+.grouped-view .workspace-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--group-color-bg);
+  color: var(--group-color-text, var(--text-main));
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  max-width: calc(100% - 24px);
+  transition: filter 0.15s ease, opacity 0.15s ease;
+}
+.grouped-view .workspace-tag > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.grouped-view .group-toggle:hover .workspace-tag {
+  filter: brightness(1.15);
+}
+
+/* Local Apps Tag */
+.grouped-view .group-apps .workspace-tag {
+  background: var(--surface-active);
+  color: var(--text-main);
+}
+
+/* When Selected: the inner text tag background disappears cleanly! */
+.grouped-view .workspace-group.is-current .workspace-tag {
+  background: transparent;
+  color: var(--group-color-text, #fff);
+  font-weight: 700;
+  border: none;
+  box-shadow: none;
+}
+.grouped-view .group-apps.is-current .workspace-tag {
+  background: transparent;
+  color: var(--text-main);
+  font-weight: 700;
+}
+
+/* Vertical Accent Guide Rail */
+.group-content {
+  position: relative;
+  padding-left: 22px;
+}
+.group-content::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 2px;
+  bottom: 8px;
+  width: 2px;
+  background: var(--group-color-dot, var(--line));
+  opacity: 0.35;
+  border-radius: 2px;
+  transition: opacity 0.2s ease, box-shadow 0.2s ease;
+}
+.workspace-group.is-current .group-content::before {
+  opacity: 0.95;
+  box-shadow: 0 0 6px var(--group-color-glow);
+}
 .group-content > .local-apps { margin-top: 0; }
 .group-content .local-apps > .muted { margin-left: 8px; }
 .new-workspace { margin-top: 7px; }
@@ -876,6 +985,7 @@ main > .local-apps {
   border-radius: 8px;
   box-shadow: var(--menu-shadow);
 }
+.workspace-context-menu { position: fixed; right: auto; z-index: 20; max-height: min(260px, calc(100vh - 16px)); }
 .menu-content > button,
 .add-menu-content > button {
   width: 100%;
@@ -1192,3 +1302,19 @@ dialog .check input { min-height: 18px; width: 18px; height: 18px; flex: 0 0 aut
 .color-option:hover, .color-option.is-active { background: var(--menu-hover); }
 .color-swatch { width: 14px; height: 14px; border-radius: 50%; flex: 0 0 auto; }
 @media (prefers-color-scheme: light) { .color-trigger { border-color: #d1d5db; } }
+.search-input-row { display: flex; flex: 1; min-width: 0; align-items: center; gap: 6px; padding: 0 4px 0 7px; border-radius: 6px; background: var(--surface-hover); }
+.search-input-row > svg { flex-shrink: 0; color: var(--muted); }
+.search-input-row input { flex: 1; min-width: 0; padding: 5px 0; border: 0; background: transparent; color: inherit; outline: none; font-size: var(--font-body); }
+.search-input-row:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.search-menu { position: absolute; bottom: calc(100% + 6px); left: 12px; right: 12px; max-height: min(400px, 60dvh); overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--menu-surface); box-shadow: var(--menu-shadow); }
+.search-results { padding: 6px; }
+.search-group + .search-group { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+.search-results h2 { display: flex; align-items: center; gap: 7px; margin: 6px 8px 4px; color: var(--muted); font-size: var(--font-caption); font-weight: 600; }
+.search-result { width: 100%; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 7px 8px; background: transparent; text-align: left; border-radius: 6px; }
+.search-result:hover { background: var(--menu-hover); }
+.search-result > svg { flex-shrink: 0; color: var(--muted); }
+.search-result-text { min-width: 0; display: flex; flex-direction: column; }
+.search-result-text > span, .search-result-text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-result-text small { color: var(--muted); font-size: var(--font-caption); }
+.search-empty { color: var(--muted); font-size: var(--font-body); margin: 6px 8px 10px; }
+.search-hint { margin: 14px; }

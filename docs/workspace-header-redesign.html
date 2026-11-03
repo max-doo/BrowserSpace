@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TabSpace 列表视图 - 选中整行背景与未选中标签化设计</title>
+  <style>
+    :root {
+      --bg-page: #0c0e12;
+      --bg-panel: #1a1d24;
+      --bg-elevated: #222630;
+      --bg-subtle: #14161b;
+      
+      --text-main: #f0f3f6;
+      --text-muted: #8c93a0;
+      --text-dim: #5c6270;
+      --line: rgba(255, 255, 255, 0.08);
+      --line-strong: rgba(255, 255, 255, 0.16);
+      
+      --surface-hover: rgba(255, 255, 255, 0.05);
+      --surface-active: rgba(255, 255, 255, 0.09);
+      
+      --font-body: 14px;
+      --font-caption: 12px;
+      --font-section: 15px;
+      --font-title: 16px;
+      
+      --radius-sm: 6px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+
+      /* 工作区主题色 - 暗色模式默认 */
+      --ws-purple-dot: #c084fc;
+      --ws-purple-bg: rgba(168, 85, 247, 0.18);
+      --ws-purple-border: rgba(192, 132, 252, 0.38);
+      --ws-purple-glow: rgba(168, 85, 247, 0.45);
+      --ws-purple-text: #f3e8ff;
+
+      --ws-blue-dot: #60a5fa;
+      --ws-blue-bg: rgba(59, 130, 246, 0.18);
+      --ws-blue-border: rgba(96, 165, 250, 0.38);
+      --ws-blue-glow: rgba(59, 130, 246, 0.45);
+      --ws-blue-text: #eff6ff;
+
+      --ws-green-dot: #4ade80;
+      --ws-green-bg: rgba(34, 197, 94, 0.18);
+      --ws-green-border: rgba(74, 222, 128, 0.38);
+      --ws-green-glow: rgba(34, 197, 94, 0.45);
+      --ws-green-text: #f0fdf4;
+
+      --ws-red-dot: #f87171;
+      --ws-red-bg: rgba(239, 68, 68, 0.18);
+      --ws-red-border: rgba(248, 113, 113, 0.38);
+      --ws-red-glow: rgba(239, 68, 68, 0.45);
+      --ws-red-text: #fef2f2;
+
+      --ws-orange-dot: #fb923c;
+      --ws-orange-bg: rgba(249, 115, 22, 0.18);
+      --ws-orange-border: rgba(251, 146, 60, 0.38);
+      --ws-orange-glow: rgba(249, 115, 22, 0.45);
+      --ws-orange-text: #fff7ed;
+    }
+
+    [data-theme="light"] {
+      --bg-page: #f1f4f9;
+      --bg-panel: #ffffff;
+      --bg-elevated: #f8fafc;
+      --bg-subtle: #f1f5f9;
+      
+      --text-main: #181d27;
+      --text-muted: #535862;
+      --text-dim: #94a3b8;
+      --line: rgba(0, 0, 0, 0.08);
+      --line-strong: rgba(0, 0, 0, 0.16);
+      
+      --surface-hover: rgba(0, 0, 0, 0.04);
+      --surface-active: rgba(0, 0, 0, 0.07);
+
+      --ws-purple-dot: #9333ea;
+      --ws-purple-bg: rgba(147, 51, 234, 0.12);
+      --ws-purple-border: rgba(147, 51, 234, 0.28);
+      --ws-purple-glow: rgba(147, 51, 234, 0.22);
+      --ws-purple-text: #6b21a8;
+
+      --ws-blue-dot: #2563eb;
+      --ws-blue-bg: rgba(37, 99, 235, 0.12);
+      --ws-blue-border: rgba(37, 99, 235, 0.28);
+      --ws-blue-glow: rgba(37, 99, 235, 0.22);
+      --ws-blue-text: #1d4ed8;
+
+      --ws-green-dot: #16a34a;
+      --ws-green-bg: rgba(22, 163, 74, 0.12);
+      --ws-green-border: rgba(22, 163, 74, 0.28);
+      --ws-green-glow: rgba(22, 163, 74, 0.22);
+      --ws-green-text: #166534;
+
+      --ws-red-dot: #dc2626;
+      --ws-red-bg: rgba(220, 38, 38, 0.12);
+      --ws-red-border: rgba(220, 38, 38, 0.28);
+      --ws-red-glow: rgba(220, 38, 38, 0.22);
+      --ws-red-text: #991b1b;
+
+      --ws-orange-dot: #ea580c;
+      --ws-orange-bg: rgba(234, 88, 12, 0.12);
+      --ws-orange-border: rgba(234, 88, 12, 0.28);
+      --ws-orange-glow: rgba(234, 88, 12, 0.22);
+      --ws-orange-text: #9a3412;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-size: var(--font-body);
+      color: var(--text-main);
+      background-color: var(--bg-page);
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .showcase-header {
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      backdrop-filter: blur(12px);
+    }
+    .header-left { display: flex; align-items: center; gap: 14px; }
+    .brand-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+    }
+    .brand-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-weight: 800;
+      font-size: 14px;
+    }
+    .version-tag {
+      font-size: 11px;
+      color: #4ade80;
+      background: rgba(74, 222, 128, 0.12);
+      border: 1px solid rgba(74, 222, 128, 0.25);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    .header-right { display: flex; align-items: center; gap: 10px; }
+    .theme-toggle-btn {
+      border: 1px solid var(--line);
+      background: var(--surface-hover);
+      color: var(--text-main);
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      transition: all 0.15s ease;
+    }
+    .theme-toggle-btn:hover { background: var(--surface-active); border-color: var(--line-strong); }
+
+    .main-canvas {
+      flex: 1;
+      padding: 28px;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 36px;
+      max-width: 1440px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .simulator-wrapper { display: flex; flex-direction: column; gap: 10px; }
+    .simulator-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+    }
+    .simulator-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .width-indicator { font-size: 11px; color: var(--text-dim); font-family: monospace; }
+
+    .side-panel-frame {
+      width: 330px;
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      height: 840px;
+      position: relative;
+      overflow: hidden;
+      transition: width 0.1s ease;
+    }
+    .chrome-header {
+      height: 38px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+      background: rgba(0, 0, 0, 0.12);
+    }
+    .chrome-header-title {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .chrome-actions { display: flex; gap: 4px; }
+    .chrome-btn {
+      width: 22px;
+      height: 22px;
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .chrome-btn:hover { background: var(--surface-hover); color: var(--text-main); }
+
+    .panel-scroll-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 10px 20px;
+      display: flex;
+      flex-direction: column;
+    }
+    .panel-scroll-body::-webkit-scrollbar { width: 5px; }
+    .panel-scroll-body::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 4px; }
+
+    /* 业务行 */
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 34px;
+      padding: 0 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      position: relative;
+      font-size: var(--font-body);
+      color: var(--text-main);
+      user-select: none;
+      transition: background 0.12s ease;
+    }
+    .row:hover { background: var(--surface-hover); }
+    .row.active {
+      background: var(--surface-active);
+      border-color: transparent;
+    }
+    .row.active .row-title { font-weight: 500; color: var(--text-main); }
+
+    .row-favicon {
+      width: 16px;
+      height: 16px;
+      border-radius: 3px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+    }
+    .row-title {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13.5px;
+    }
+    .row-actions { display: flex; align-items: center; gap: 2px; opacity: 0; }
+    .row:hover .row-actions, .row.keep-actions .row-actions { opacity: 1; }
+    .action-icon {
+      width: 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .action-icon:hover { background: var(--surface-active); color: var(--text-main); }
+
+    .add-row-btn {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 7px 10px;
+      margin-top: 5px;
+      border-radius: var(--radius-md);
+      background: transparent;
+      border: 1px dashed var(--line);
+      color: var(--text-muted);
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .add-row-btn:hover { border-color: var(--text-muted); color: var(--text-main); background: var(--surface-hover); }
+
+    .new-workspace-btn {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-md);
+      background: transparent;
+      border: 1px dashed var(--line);
+      color: var(--text-muted);
+      font-size: 13.5px;
+      cursor: pointer;
+      width: 100%;
+      transition: all 0.15s ease;
+    }
+    .new-workspace-btn:hover { background: var(--surface-hover); color: var(--text-main); border-color: var(--line-strong); }
+
+    /* ==========================================================================
+       列表视图专属样式 (List View Workspace Tags & Active Full-Row Header)
+       ========================================================================== */
+    .grouped-view { display: flex; flex-direction: column; gap: 6px; }
+
+    .workspace-group { position: relative; min-width: 0; padding: 2px 0 6px; margin-bottom: 8px; }
+    .workspace-group[data-color="purple"] { --group-color-dot: var(--ws-purple-dot); --group-color-bg: var(--ws-purple-bg); --group-color-text: var(--ws-purple-text); }
+    .workspace-group[data-color="blue"]   { --group-color-dot: var(--ws-blue-dot);   --group-color-bg: var(--ws-blue-bg);   --group-color-text: var(--ws-blue-text); }
+    .workspace-group[data-color="green"]  { --group-color-dot: var(--ws-green-dot);  --group-color-bg: var(--ws-green-bg);  --group-color-text: var(--ws-green-text); }
+    .workspace-group[data-color="red"]    { --group-color-dot: var(--ws-red-dot);    --group-color-bg: var(--ws-red-bg);    --group-color-text: var(--ws-red-text); }
+
+    /* 默认未选中时：标题行整行透明 */
+    .group-heading {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      border-radius: 7px;
+      padding: 2px 6px 2px 4px;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      transition: background 0.15s ease;
+    }
+    .group-heading > .menu, .group-heading > .icon-button { flex-shrink: 0; }
+
+    /* 核心需求 1：工作区被选中的时候，标题行整行加背景（无描边） */
+    .workspace-group.is-current .group-heading {
+      background: var(--group-color-bg);
+      border: none;
+      box-shadow: none;
+    }
+    .group-apps.is-current .group-heading {
+      background: var(--surface-active);
+      border: none;
+      box-shadow: none;
+    }
+
+    .group-toggle {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 0;
+      border-radius: 7px;
+      text-align: left;
+      background: transparent;
+      border: none;
+      font-size: var(--font-section);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .group-toggle:hover { background: transparent; }
+    .chevron-icon { color: var(--text-muted); flex-shrink: 0; transition: transform 0.2s ease; }
+
+    /* 未选中时：无圆点，仅文字部分带专属背景色 (Tag Chip) */
+    .workspace-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: 6px;
+      background: var(--group-color-bg);
+      color: var(--group-color-text, var(--text-main));
+      font-size: 13.5px;
+      font-weight: 600;
+      line-height: 1.45;
+      max-width: calc(100% - 24px);
+      transition: filter 0.15s ease, opacity 0.15s ease;
+    }
+    .workspace-tag > span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .group-toggle:hover .workspace-tag { filter: brightness(1.15); }
+
+    /* 本地应用 Tag */
+    .group-apps .workspace-tag {
+      background: var(--surface-active);
+      color: var(--text-main);
+    }
+
+    /* 核心需求 2：被选中的时候，文字标签背景消失（直接与整行背景融为一体） */
+    .workspace-group.is-current .workspace-tag {
+      background: transparent;
+      color: var(--group-color-text, #fff);
+      font-weight: 700;
+      border: none;
+      box-shadow: none;
+    }
+    .group-apps.is-current .workspace-tag {
+      background: transparent;
+      color: var(--text-main);
+      font-weight: 700;
+    }
+
+    /* 垂直导轨线 */
+    .group-content {
+      position: relative;
+      padding-left: 22px;
+    }
+    .group-content::before {
+      content: "";
+      position: absolute;
+      left: 12px;
+      top: 2px;
+      bottom: 8px;
+      width: 2px;
+      background: var(--group-color-dot, var(--line));
+      opacity: 0.35;
+      border-radius: 2px;
+      transition: opacity 0.2s ease;
+    }
+    .workspace-group.is-current .group-content::before {
+      opacity: 0.95;
+      box-shadow: 0 0 6px var(--group-color-glow);
+    }
+    .group-apps .group-content::before { background: var(--line); opacity: 0.5; }
+
+    /* 右侧控制说明 */
+    .analysis-panel {
+      flex: 1;
+      background: var(--bg-panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 26px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      max-width: 680px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+    .panel-section-title { font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .interactive-tester-box {
+      background: var(--bg-subtle);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .ws-switcher-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+    .ws-pill-btn {
+      border: 1px solid var(--line);
+      background: var(--surface-hover);
+      color: var(--text-main);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.15s ease;
+    }
+    .ws-pill-btn:hover { background: var(--surface-active); border-color: var(--line-strong); }
+    .ws-pill-btn.active { border-color: currentColor; font-weight: 700; box-shadow: 0 0 10px rgba(0,0,0,0.3); }
+
+    .check-list { list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+    .check-list li { display: flex; align-items: flex-start; gap: 8px; line-height: 1.5; }
+    .check-badge { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: rgba(74, 222, 128, 0.15); color: #4ade80; font-weight: bold; flex-shrink: 0; margin-top: 1px; }
+  </style>
+</head>
+<body>
+
+  <header class="showcase-header">
+    <div class="header-left">
+      <div class="brand-pill">
+        <div class="brand-icon">T</div>
+        <span>TabSpace UI - 动态标题背景状态演示</span>
+      </div>
+      <span class="version-tag">已实施</span>
+    </div>
+
+    <div class="header-right">
+      <button class="theme-toggle-btn" id="themeToggleBtn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+        <span id="themeLabel">浅色模式</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="main-canvas">
+
+    <div class="simulator-wrapper">
+      <div class="simulator-meta">
+        <span class="simulator-title">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+          Chrome Side Panel 实时交互验证
+        </span>
+        <span class="width-indicator" id="widthDisplay">330px</span>
+      </div>
+
+      <div class="side-panel-frame" id="mainSimulatorFrame">
+        <div class="chrome-header">
+          <div class="chrome-header-title">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></svg>
+            <span>TabSpace 侧边栏 (列表视图)</span>
+          </div>
+          <div class="chrome-actions">
+            <button class="chrome-btn" title="关闭"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+          </div>
+        </div>
+
+        <div class="panel-scroll-body grouped-view" id="simulatorBody">
+          
+          <!-- 分组 0: 本地应用 -->
+          <section class="workspace-group group-apps" data-group-id="apps">
+            <div class="group-heading">
+              <button class="group-toggle" onclick="toggleGroup('apps')">
+                <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                <span class="workspace-tag"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg><span>本地应用</span></span>
+              </button>
+              <button class="action-icon" title="添加本地应用"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+            </div>
+            <div class="group-content" id="content-apps">
+              <div class="row" onclick="focusTab('apps')">
+                <span class="row-favicon">🏠</span>
+                <span class="row-title">ChatHouse</span>
+              </div>
+              <div class="row" onclick="focusTab('apps')">
+                <span class="row-favicon">📋</span>
+                <span class="row-title">求职看板</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- 分组 1: 工作 (蓝色) -->
+          <section class="workspace-group group-blue" data-group-id="work">
+            <div class="group-heading">
+              <button class="group-toggle" onclick="toggleGroup('work')">
+                <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                <span class="workspace-tag"><span>工作</span></span>
+              </button>
+              <button class="action-icon" title="更多选项"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+            </div>
+            <div class="group-content" id="content-work">
+              <div class="row" onclick="focusTab('work')">
+                <span class="row-favicon"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z"/></svg></span>
+                <span class="row-title">GitHub</span>
+              </div>
+              <div class="row keep-actions" onclick="focusTab('work')">
+                <span class="row-favicon" style="color: #eab308; font-weight: 800;">P</span>
+                <span class="row-title">Ping0 - IP地址检测</span>
+              </div>
+              <button class="add-row-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>添加页面</span></button>
+            </div>
+          </section>
+
+          <!-- 分组 2: 娱乐 (紫色) -->
+          <section class="workspace-group group-purple" data-group-id="fun">
+            <div class="group-heading">
+              <button class="group-toggle" onclick="toggleGroup('fun')">
+                <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                <span class="workspace-tag"><span>娱乐</span></span>
+              </button>
+              <button class="action-icon" title="更多选项"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+            </div>
+            <div class="group-content" id="content-fun">
+              <div class="row" onclick="focusTab('fun')">
+                <span class="row-favicon" style="color: #00aeec;">📺</span>
+                <span class="row-title">哔哩哔哩 ( ゜- ゜)つロ 干杯~-bilibili</span>
+              </div>
+              <button class="add-row-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>添加页面</span></button>
+            </div>
+          </section>
+
+          <!-- 分组 3: 社媒 (绿色) -->
+          <section class="workspace-group group-green" data-group-id="social">
+            <div class="group-heading">
+              <button class="group-toggle" onclick="toggleGroup('social')">
+                <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                <span class="workspace-tag"><span>社媒</span></span>
+              </button>
+              <button class="action-icon" title="更多选项"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+            </div>
+            <div class="group-content" id="content-social">
+              <div class="row" onclick="focusTab('social')">
+                <span class="row-favicon" style="color: #ff2442;">📕</span>
+                <span class="row-title">小红书 - 你的生活兴趣社区</span>
+              </div>
+              <button class="add-row-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>添加页面</span></button>
+            </div>
+          </section>
+
+          <!-- 分组 4: AI (红色 - 初始激活) -->
+          <section class="workspace-group group-red is-current" data-group-id="ai">
+            <div class="group-heading">
+              <button class="group-toggle" onclick="toggleGroup('ai')">
+                <svg class="chevron-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+                <span class="workspace-tag"><span>AI</span></span>
+              </button>
+              <button class="action-icon" title="更多选项"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+            </div>
+            <div class="group-content" id="content-ai">
+              <div class="row active" onclick="focusTab('ai')">
+                <span class="row-favicon" style="color: #c084fc;">⚡</span>
+                <span class="row-title">Artificial Analysis</span>
+              </div>
+              <div class="row" onclick="focusTab('ai')">
+                <span class="row-favicon">📄</span>
+                <span class="row-title">Arena AI: Leaderboard</span>
+              </div>
+              <button class="add-row-btn"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>添加页面</span></button>
+            </div>
+          </section>
+
+        </div>
+        <div class="resize-handle" id="resizeHandle"></div>
+      </div>
+    </div>
+
+    <!-- 右侧说明 -->
+    <div class="analysis-panel">
+      <div>
+        <h2 class="panel-section-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          <span>完全理解并完美落地！</span>
+        </h2>
+        <p style="font-size: 13px; color: var(--text-muted); margin-top: 4px;">
+          非常精准的设计逻辑：未选中时各工作区标题显示为独立彩色小标签；一旦选中，整行铺满主题背景，内层标签背景隐去，浑然一体。
+        </p>
+      </div>
+
+      <div class="interactive-tester-box">
+        <div style="font-size: 13px; color: var(--text-main);">
+          <strong>🎯 点击下方切换不同工作区，观察左侧整行与标签的动态互斥：</strong>
+        </div>
+        <div class="ws-switcher-pills">
+          <button class="ws-pill-btn" onclick="focusTab('apps')">
+            切换到「本地应用」
+          </button>
+          <button class="ws-pill-btn" onclick="focusTab('work')">
+            切换到「工作」
+          </button>
+          <button class="ws-pill-btn" onclick="focusTab('fun')">
+            切换到「娱乐」
+          </button>
+          <button class="ws-pill-btn" onclick="focusTab('social')">
+            切换到「社媒」
+          </button>
+          <button class="ws-pill-btn active" onclick="focusTab('ai')">
+            切换到「AI」
+          </button>
+        </div>
+      </div>
+
+      <ul class="check-list">
+        <li>
+          <span class="check-badge">未选中状态</span>
+          <div><strong>标题文字呈独立小标签（Tag Chip）</strong>：整行容器无背景，仅文字带有各自工作区的专属底色（工作蓝、娱乐紫、社媒绿等），前置无小圆点。</div>
+        </li>
+        <li>
+          <span class="check-badge">选中激活状态</span>
+          <div><strong>标题行整行铺设背景色</strong>：被激活时，整行容器 <code>.group-heading</code> 呈现该工作区的背景底色（无描边、无阴影）。</div>
+        </li>
+        <li>
+          <span class="check-badge">选中激活状态</span>
+          <div><strong>内层文字标签背景自动隐去</strong>：文字本身的 <code>background</code> 变为 <code>transparent</code>，避免大框套小框的层叠感，文字与整行底色融为一体。</div>
+        </li>
+      </ul>
+    </div>
+
+  </main>
+
+  <script>
+    function toggleGroup(id) {
+      const el = document.getElementById("content-" + id);
+      const icon = el?.previousElementSibling?.querySelector(".chevron-icon");
+      if (!el) return;
+      const isHidden = el.style.display === "none";
+      el.style.display = isHidden ? "block" : "none";
+      if (icon) icon.style.transform = isHidden ? "rotate(0deg)" : "rotate(-90deg)";
+    }
+
+    function focusTab(targetId) {
+      document.querySelectorAll(".ws-pill-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("onclick").includes(targetId));
+      });
+
+      document.querySelectorAll(".workspace-group").forEach(group => {
+        const gid = group.dataset.groupId;
+        group.classList.toggle("is-current", (gid === targetId));
+      });
+
+      document.querySelectorAll(".row").forEach(row => {
+        row.classList.remove("active");
+      });
+      const targetGroup = document.querySelector(`.workspace-group[data-group-id="${targetId}"]`);
+      const firstRow = targetGroup?.querySelector(".row");
+      if (firstRow) firstRow.classList.add("active");
+    }
+
+    const themeBtn = document.getElementById("themeToggleBtn");
+    const themeLabel = document.getElementById("themeLabel");
+    themeBtn.addEventListener("click", () => {
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const nextTheme = isDark ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", nextTheme);
+      themeLabel.innerText = isDark ? "深色模式" : "浅色模式";
+    });
+
+    const resizeHandle = document.getElementById("resizeHandle");
+    const frame = document.getElementById("mainSimulatorFrame");
+    const widthDisplay = document.getElementById("widthDisplay");
+    let isResizing = false;
+
+    resizeHandle.addEventListener("mousedown", () => {
+      isResizing = true;
+      resizeHandle.classList.add("active");
+      document.body.style.cursor = "ew-resize";
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isResizing) return;
+      const rect = frame.getBoundingClientRect();
+      const newWidth = Math.min(460, Math.max(270, e.clientX - rect.left));
+      frame.style.width = newWidth + "px";
+      widthDisplay.innerText = newWidth + "px";
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (isResizing) {
+        isResizing = false;
+        resizeHandle.classList.remove("active");
+        document.body.style.cursor = "";
+      }
+    });
+  </script>
+</body>
+</html>

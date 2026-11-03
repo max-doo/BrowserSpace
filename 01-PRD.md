@@ -1,4 +1,4 @@
-# PRD｜Chrome Workspace + 本地 Web 应用自动启动
+# PRD｜TabSpace: Chrome 工作区 + 本地 Web 应用自动启动
 
 > 状态：MVP 定义版 v0.1  
 > 适用：Windows / Chrome 桌面版  

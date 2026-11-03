@@ -8,7 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
-import { AppWindow, ChevronDown, ChevronRight, Ellipsis, File, LayoutGrid, List, Pencil, Pin, PinOff, Plus, Settings, Square, X } from "lucide-react";
+import { AppWindow, ChevronDown, ChevronRight, Ellipsis, File, History, LayoutGrid, List, Pencil, Pin, PinOff, Plus, Search, Settings, Square, X } from "lucide-react";
 import {
   colors,
   type Action,
@@ -240,9 +240,57 @@ type Editor =
   | { kind: "delete"; id: string }
   | { kind: "settings" }
   | { kind: "logs"; name: string; text: string };
+function searchSite(url?: string) {
+  if (!url) return "";
+  try { return new URL(url).hostname || url; } catch { return url; }
+}
+function SearchPanel({ view, query, onOpenPage, onOpenHistory }: {
+  view: View;
+  query: string;
+  onOpenPage: (workspaceId: string, tabId?: number, shortcutId?: string) => void;
+  onOpenHistory: (url: string) => void;
+}) {
+  const [history, setHistory] = useState<chrome.history.HistoryItem[]>([]);
+  const [historyError, setHistoryError] = useState("");
+  const [searchedHistory, setSearchedHistory] = useState("");
+  const term = query.trim().toLocaleLowerCase();
+  useEffect(() => {
+    let cancelled = false;
+    if (!extension || !term) return;
+    const timer = setTimeout(() => {
+      void chrome.history.search({ text: query.trim(), startTime: 0, maxResults: 50 }).then((items) => {
+        if (!cancelled) { setHistory(items.filter((item) => item.url)); setHistoryError(""); setSearchedHistory(query); }
+      }).catch(() => { if (!cancelled) { setHistory([]); setHistoryError("无法读取浏览历史"); setSearchedHistory(query); } });
+    }, 200);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [query, term]);
+  const pages = term ? view.config.workspaces.flatMap((workspace) =>
+    pageRows(view.tabs.filter((tab) => tab.workspaceId === workspace.id), view.config.shortcuts.filter((item) => item.workspaceId === workspace.id))
+      .filter(({ tab, shortcut }) => [shortcut?.name, shortcut?.url, tab?.title, tab?.url].some((value) => value?.toLocaleLowerCase().includes(term)))
+      .map((row) => ({ ...row, workspace })),
+  ) : [];
+  return <section className="search-menu" aria-label="搜索结果">
+    {term ? <div className="search-results">
+      <div className="search-group">
+      <h2><File size={14} aria-hidden="true" />工作区页面</h2>
+      {pages.length ? pages.map(({ tab, shortcut, workspace }) => <button className="search-result" key={`${workspace.id}:${shortcut?.id ?? tab?.id}`} onClick={() => onOpenPage(workspace.id, tab?.id, shortcut?.id)}>
+        <TabIcon src={tab?.favicon} pageUrl={shortcut?.url || tab?.url} />
+        <span className="search-result-text"><span>{shortcut?.name || tab?.title || tab?.url}</span><small>{workspace.name} · {searchSite(shortcut?.url || tab?.url)}</small></span>
+      </button>) : <p className="search-empty">无匹配页面</p>}
+      </div>
+      <div className="search-group">
+      <h2><History size={14} aria-hidden="true" />浏览历史</h2>
+      {!extension ? <p className="search-empty">预览模式无法读取浏览历史</p> : searchedHistory !== query ? <p className="search-empty" role="status">正在搜索…</p> : historyError ? <p className="search-empty">{historyError}</p> : history.length ? history.map((item) => <button className="search-result" key={item.id} onClick={() => onOpenHistory(item.url!)}>
+        <span className="search-result-text"><span>{item.title || item.url}</span><small>{searchSite(item.url)}</small></span>
+      </button>) : <p className="search-empty">无匹配记录</p>}
+      </div>
+    </div> : <p className="search-empty search-hint">输入名称或网址，搜索工作区页面和浏览历史</p>}
+  </section>;
+}
 export default function App() {
   const [view, setView] = useState<View>();
   const [showApps, setShowApps] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
   const [grouped, setGrouped] = useState(() => localStorage.getItem("workspace-view") === "grouped");
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [appsCollapsed, setAppsCollapsed] = useState(false);
@@ -309,6 +357,47 @@ export default function App() {
     list.querySelectorAll("button").forEach((button) => observer.observe(button));
     return () => observer.disconnect();
   }, [view?.activeId, view?.config.workspaces.length, showApps, grouped, updateWorkspaceOverflow]);
+  const [workspaceContextMenu, setWorkspaceContextMenu] = useState<{ id: string; x: number; y: number }>();
+  const contextMenuRef = useRef<HTMLDivElement>(null);
+  const contextTriggerRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const menu = contextMenuRef.current;
+    if (!workspaceContextMenu || !menu) return;
+    const margin = 8;
+    menu.style.left = `${Math.max(margin, Math.min(workspaceContextMenu.x, window.innerWidth - menu.offsetWidth - margin))}px`;
+    menu.style.top = `${Math.max(margin, Math.min(workspaceContextMenu.y, window.innerHeight - menu.offsetHeight - margin))}px`;
+  }, [workspaceContextMenu]);
+  useEffect(() => {
+    if (!workspaceContextMenu) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!contextMenuRef.current?.contains(event.target as Node)) setWorkspaceContextMenu(undefined);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setWorkspaceContextMenu(undefined);
+        contextTriggerRef.current?.focus();
+        event.preventDefault();
+      }
+    };
+    const close = () => setWorkspaceContextMenu(undefined);
+    const closeOutside = (event: Event) => {
+      if (!contextMenuRef.current?.contains(event.target as Node)) close();
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", closeOutside);
+    document.addEventListener("keydown", escape);
+    document.addEventListener("scroll", closeOutside, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", closeOutside);
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("scroll", closeOutside, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("blur", close);
+    };
+  }, [workspaceContextMenu]);
   const [iconRevisions, setIconRevisions] = useState<Record<string, number>>({});
   const [addMenuOpen, setAddMenuOpen] = useState<string>();
   useEffect(() => {
@@ -503,12 +592,11 @@ export default function App() {
       </div>
     );
   const workspace = view.config.workspaces.find((w) => w.id === view.activeId)!;
-  const workspaceMenu = (workspace: Workspace) => (
-          <details className="menu">
-            <summary aria-label="工作区操作" title="工作区操作">
-              <Icon name="more" />
-            </summary>
-            <div className="menu-content">
+  const activeTab = view.tabs.find((t) => t.active);
+  const isAppActive = Boolean(activeTab?.appId);
+  const currentWorkspaceId = isAppActive ? undefined : (activeTab?.workspaceId ?? workspace?.id);
+  const workspaceMenuItems = (workspace: Workspace) => (
+            <>
               <button
                 onClick={() =>
                   setEditor({ kind: "workspace", id: workspace.id })
@@ -554,8 +642,13 @@ export default function App() {
               >
                 删除工作区
               </button>
-            </div>
-          </details>
+            </>
+  );
+  const workspaceMenu = (workspace: Workspace) => (
+    <details className="menu">
+      <summary aria-label="工作区操作" title="工作区操作"><Icon name="more" /></summary>
+      <div className="menu-content">{workspaceMenuItems(workspace)}</div>
+    </details>
   );
   const renderWorkspace = (workspace: Workspace, heading = true) => {
     const tabs = view.tabs.filter((t) => t.workspaceId === workspace.id);
@@ -864,6 +957,13 @@ export default function App() {
   };
   return (
     <div className="panel" data-active-color={workspace?.color || "blue"} data-apps-view={grouped ? view.tabs.some((tab) => tab.active && Boolean(tab.appId)) : showApps}>
+      {workspaceContextMenu && (() => {
+        const target = view.config.workspaces.find((item) => item.id === workspaceContextMenu.id);
+        return target && <div ref={contextMenuRef} className="menu-content workspace-context-menu"
+          onClick={(event) => { if ((event.target as Element).closest("button")) setWorkspaceContextMenu(undefined); }}>
+          {workspaceMenuItems(target)}
+        </div>;
+      })()}
       {!grouped && <nav className="workspace-switcher" aria-label="工作区" ref={workspaceNavRef}>
         <svg className="workspace-outline" aria-hidden="true"><path d={workspaceOutline} /></svg>
         <div className={`workspace-list-wrap${workspaceOverflow.left ? " overflow-left" : ""}${workspaceOverflow.right ? " overflow-right" : ""}`}>
@@ -875,6 +975,11 @@ export default function App() {
             data-color={w.color}
             title={w.name}
             draggable
+            onContextMenu={(event) => {
+              event.preventDefault();
+              contextTriggerRef.current = event.currentTarget;
+              setWorkspaceContextMenu({ id: w.id, x: event.clientX, y: event.clientY });
+            }}
             onDragStart={(e) => e.dataTransfer.setData("workspace", w.id)}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -925,11 +1030,11 @@ export default function App() {
       </nav>}
       <main>
         {grouped ? <div className="grouped-view">
-          <section className="workspace-group">
+          <section className={`workspace-group group-apps${isAppActive ? " is-current" : ""}`}>
             <div className="group-heading">
               <button className="group-toggle" aria-expanded={!appsCollapsed} onClick={() => setAppsCollapsed((value) => !value)}>
                 {appsCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-                <LayoutGrid size={15} /><span>本地应用</span>
+                <span className="workspace-tag"><LayoutGrid size={14} /><span>本地应用</span></span>
               </button>
               <Tool label="添加本地应用" icon="plus" onClick={() => { void loadApps(); setEditor({ kind: "app" }); }} />
             </div>
@@ -937,7 +1042,8 @@ export default function App() {
           </section>
           {view.config.workspaces.map((item) => {
             const isOpen = !collapsed.includes(item.id);
-            return <section className={`workspace-group${item.id === workspace.id ? " is-current" : ""}${dropPosition?.id === item.id ? (dropPosition.after ? " drop-after" : " drop-before") : ""}`} key={item.id}
+            const isCurrent = item.id === currentWorkspaceId;
+            return <section className={`workspace-group ws-${item.color}${isCurrent ? " is-current" : ""}${dropPosition?.id === item.id ? (dropPosition.after ? " drop-after" : " drop-before") : ""}`} data-color={item.color} key={item.id}
               onDragOver={(event) => {
                 event.preventDefault();
                 if (draggingWorkspace && draggingWorkspace !== item.id) {
@@ -964,8 +1070,7 @@ export default function App() {
               <div className="group-heading" draggable onDragStart={(event) => { event.dataTransfer.setData("workspace", item.id); setDraggingWorkspace(item.id); }} onDragEnd={() => { setDraggingWorkspace(undefined); setDropPosition(undefined); }}>
                 <button className="group-toggle" aria-expanded={isOpen} onClick={() => setCollapsed((items) => isOpen ? [...items, item.id] : items.filter((id) => id !== item.id))}>
                   {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                  <span className={`dot ${item.color}`} /><span>{item.name}</span>
-                  {item.id === workspace.id && <span className="current-label">当前</span>}
+                  <span className="workspace-tag"><span>{item.name}</span></span>
                 </button>
                 {workspaceMenu(item)}
               </div>
@@ -978,6 +1083,8 @@ export default function App() {
           {showApps && renderApps()}
         </>}
 
+
+
         {error && !editor && (
           <div className="error" role="alert">
             <span>{error}</span>
@@ -986,6 +1093,17 @@ export default function App() {
         )}
       </main>
       <footer className="panel-footer">
+        {searchQuery.trim() && <SearchPanel view={view} query={searchQuery} onOpenPage={(workspaceId, tabId, shortcutId) => {
+          void (async () => {
+            const opened = tabId !== undefined
+              ? await act({ type: "WORKSPACE_ACTIVATE", id: workspaceId }) && await act({ type: "TAB_FOCUS", tabId })
+              : shortcutId ? await act({ type: "SHORTCUT_OPEN", id: shortcutId }) : false;
+            if (opened) { setShowApps(false); setSearchQuery(""); }
+          })();
+        }} onOpenHistory={(url) => {
+          if (!extension) return;
+          void chrome.tabs.create({ windowId: view.windowId, url }).then(() => setSearchQuery("")).catch((e: Error) => setError(e.message));
+        }} />}
         {!extension && <span className="preview-badge">预览</span>}
         <button className="view-switch" onClick={() => setGrouped((value) => {
           localStorage.setItem("workspace-view", value ? "focus" : "grouped");
@@ -994,6 +1112,14 @@ export default function App() {
           {grouped ? <AppWindow size={15} /> : <List size={15} />}
           <span>{grouped ? "标签视图" : "列表视图"}</span>
         </button>
+
+        <div className="search-input-row" onKeyDown={(event) => {
+          if (event.key === "Escape") { event.stopPropagation(); setSearchQuery(""); }
+        }}>
+          <Search size={15} aria-hidden="true" />
+          <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="搜索页面和历史记录" aria-label="搜索页面和历史记录" />
+          {searchQuery && <Tool label="清除搜索" icon="close" onClick={() => setSearchQuery("")} />}
+        </div>
         <Tool
           label="设置"
           icon="settings"

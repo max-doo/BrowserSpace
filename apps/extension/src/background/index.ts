@@ -134,6 +134,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
 
 // 顶层注册；Worker 重启后重新查询 Chrome 和 session，不依赖常驻缓存。
 const listen = () => changed();
+const closingWindows = new Set<number>();
 function captureAppIcon(tabId: number) {
   void enqueue(() => service.cacheLocalAppIcon(tabId))
     .then((updated) => { if (updated) changed(); })
@@ -143,7 +144,10 @@ chrome.tabs?.onUpdated?.addListener((tabId, info) => {
   listen();
   if (info.favIconUrl !== undefined || info.status === "complete") captureAppIcon(tabId);
 });
-chrome.tabs?.onRemoved?.addListener(listen);
+chrome.tabs?.onRemoved?.addListener((_tabId, info) => {
+  if (info.isWindowClosing) closingWindows.add(info.windowId);
+  listen();
+});
 chrome.tabs?.onMoved?.addListener(listen);
 chrome.tabs?.onAttached?.addListener(listen);
 chrome.tabs?.onDetached?.addListener(listen);
@@ -174,8 +178,18 @@ chrome.tabGroups?.onUpdated?.addListener((group) => syncGroup(group));
 chrome.tabGroups?.onMoved?.addListener((group) =>
   syncGroup(group, false, true),
 );
-chrome.tabGroups?.onRemoved?.addListener((group) => syncGroup(group));
-chrome.windows?.onRemoved?.addListener(listen);
+chrome.tabGroups?.onRemoved?.addListener((group) => {
+  void enqueue(() => closingWindows.has(group.windowId) ? Promise.resolve(false) : service.removeGroup(group))
+    .then((modified) => {
+      changed();
+      if (modified) void refreshMenus();
+    })
+    .catch(console.error);
+});
+chrome.windows?.onRemoved?.addListener((windowId) => {
+  void enqueue(async () => { closingWindows.delete(windowId); });
+  listen();
+});
 chrome.tabs?.onActivated?.addListener((info) => {
   void enqueue(() => service.activated(info.tabId, info.windowId))
     .then(changed)

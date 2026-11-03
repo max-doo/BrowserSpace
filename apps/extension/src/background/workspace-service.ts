@@ -31,6 +31,46 @@ export class WorkspaceService {
     const snapshots = ((await this.api.storage.local.get("groupSnapshots")).groupSnapshots || []) as GroupSnapshot[];
     await this.api.storage.local.set({ groupSnapshots: snapshots.map((s) => ({ ...s, idsValid: false })) });
   }
+  async removeGroup(group: chrome.tabGroups.TabGroup) {
+    // 关闭整个窗口时保留配置，供下次打开浏览器恢复。
+    let window: chrome.windows.Window;
+    try {
+      window = await this.api.windows.get(group.windowId);
+    } catch {
+      return false;
+    }
+    if (window.type !== "normal" || window.incognito) return false;
+    const config = await this.config(), session = await this.session();
+    const snapshots = ((await this.api.storage.local.get("groupSnapshots")).groupSnapshots || []) as GroupSnapshot[];
+    const groups = await this.api.tabGroups.query({});
+    // 跨窗口移动也会触发 onRemoved；仍存在的组不应删除工作区。
+    if (groups.some((g) => g.id === group.id)) return false;
+    // VIEW 或其他组事件可能已经清理 session 绑定，使用本会话快照补足归属。
+    const workspaceId = session.bindings.find((b) => b.groupId === group.id)?.workspaceId ||
+      snapshots.find((s) => s.idsValid && s.groupId === group.id && s.windowId === group.windowId)?.workspaceId;
+    if (!workspaceId || !config.workspaces.some((w) => w.id === workspaceId)) return false;
+    session.bindings = session.bindings.filter((b) => groups.some((g) => g.id === b.groupId))
+      .map((b) => ({ ...b, windowId: groups.find((g) => g.id === b.groupId)!.windowId }));
+    const stillBound = session.bindings.some((b) => b.workspaceId === workspaceId) ||
+      snapshots.some((s) => s.workspaceId === workspaceId && s.idsValid && groups.some((g) => g.id === s.groupId));
+    if (!stillBound) {
+      config.workspaces = config.workspaces.filter((w) => w.id !== workspaceId);
+      if (!config.workspaces.length) {
+        config.workspaces.push({ id: crypto.randomUUID(), name: "工作区", color: "blue", createdAt: new Date().toISOString() });
+      }
+      config.shortcuts = config.shortcuts.filter((s) => s.workspaceId !== workspaceId);
+      config.apps = config.apps.filter((a) => a.workspaceId !== workspaceId);
+      for (const key of Object.keys(session.active))
+        if (session.active[key] === workspaceId) session.active[key] = config.workspaces[0].id;
+      for (const key of Object.keys(session.recent))
+        if (key.endsWith(`:${workspaceId}`)) delete session.recent[key];
+    }
+    await this.save(config, session);
+    await this.api.storage.local.set({ groupSnapshots: snapshots.filter((s) =>
+      config.workspaces.some((w) => w.id === s.workspaceId) && s.groupId !== group.id,
+    ) });
+    return !stillBound;
+  }
   async reconcileGroups(windowId: number) {
     const window = await this.api.windows.get(windowId);
     if (window.type !== "normal" || window.incognito) return false;

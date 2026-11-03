@@ -1,26 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-describe('后台消息来源', () => {
-  afterEach(() => { vi.unstubAllGlobals(); vi.resetModules(); });
+describe('后台消息来源与分组事件', () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.resetModules(); });
 
   async function loadBackground() {
     const onMessage = { addListener: vi.fn() };
+    const onGroupRemoved = { addListener: vi.fn() };
+    const onTabRemoved = { addListener: vi.fn() };
+    const sendMessage = vi.fn(async () => undefined);
     const setPanelBehavior = vi.fn(async () => undefined);
     vi.stubGlobal('chrome', {
       runtime: {
         id: 'test-extension',
         getURL: (path: string) => `chrome-extension://test-extension/${path}`,
         onMessage,
+        sendMessage,
         onInstalled: { addListener: vi.fn() },
         onStartup: { addListener: vi.fn() },
       },
       sidePanel: { setPanelBehavior },
+      tabGroups: { onRemoved: onGroupRemoved },
+      tabs: { onRemoved: onTabRemoved },
     });
     await import('../apps/extension/src/background/index');
     const listener = onMessage.addListener.mock.calls[0][0] as (
       message: unknown, sender: Partial<chrome.runtime.MessageSender>, respond: (response: unknown) => void
     ) => boolean;
-    return { listener, setPanelBehavior };
+    const removeGroup = onGroupRemoved.addListener.mock.calls[0][0] as (group: chrome.tabGroups.TabGroup) => void;
+    const removeTab = onTabRemoved.addListener.mock.calls[0][0] as (tabId: number, info: chrome.tabs.OnRemovedInfo) => void;
+    return { listener, setPanelBehavior, removeGroup, removeTab, sendMessage };
   }
 
   it('在事件处理前配置工具栏打开侧栏', async () => {
@@ -49,5 +57,27 @@ describe('后台消息来源', () => {
       id: 'test-extension', url: 'chrome-extension://test-extension/sidepanel.html',
     }, respond)).toBe(false);
     expect(respond).toHaveBeenCalledWith(expect.objectContaining({ error: expect.objectContaining({ code: 'INVALID_REQUEST' }) }));
+  });
+
+  it('浏览器删除事件先处理工作区删除，再通知侧栏刷新', async () => {
+    // resetModules 后取得与后台相同的类实例。
+    const { WorkspaceService: Service } = await import('../apps/extension/src/background/workspace-service');
+    const removed = vi.spyOn(Service.prototype, 'removeGroup').mockResolvedValue(true);
+    const { removeGroup, sendMessage } = await loadBackground();
+    const group = { id: 10, windowId: 1, title: '研究', color: 'green', collapsed: false } as chrome.tabGroups.TabGroup;
+    removeGroup(group);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: 'CHANGED' }));
+    expect(removed).toHaveBeenCalledWith(group);
+    expect(removed.mock.invocationCallOrder[0]).toBeLessThan(sendMessage.mock.invocationCallOrder[0]);
+  });
+
+  it('关闭整个窗口期间的分组移除不删除工作区', async () => {
+    const { WorkspaceService: Service } = await import('../apps/extension/src/background/workspace-service');
+    const removed = vi.spyOn(Service.prototype, 'removeGroup').mockResolvedValue(true);
+    const { removeGroup, removeTab, sendMessage } = await loadBackground();
+    removeTab(1, { windowId: 1, isWindowClosing: true });
+    removeGroup({ id: 10, windowId: 1 } as chrome.tabGroups.TabGroup);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2));
+    expect(removed).not.toHaveBeenCalled();
   });
 });

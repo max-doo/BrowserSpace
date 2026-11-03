@@ -90,7 +90,15 @@ func dataRoot() string {
 	if dir := os.Getenv("WORKSPACE_HOST_DATA"); dir != "" {
 		return dir
 	}
-	return filepath.Join(os.Getenv("LOCALAPPDATA"), "WorkspaceLocalApps")
+	tabSpaceDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "TabSpace")
+	if _, err := os.Stat(tabSpaceDir); err == nil {
+		return tabSpaceDir
+	}
+	legacyDir := filepath.Join(os.Getenv("LOCALAPPDATA"), "WorkspaceLocalApps")
+	if _, err := os.Stat(legacyDir); err == nil {
+		return legacyDir
+	}
+	return tabSpaceDir
 }
 func randomID() string {
 	b := make([]byte, 24)

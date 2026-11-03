@@ -1,4 +1,4 @@
-# 技术架构设计｜Chrome Workspace Extension
+# 技术架构设计｜TabSpace (Chrome 工作区与本地应用扩展)
 
 > 版本：v0.1  
 > 原则：尽量复用 Chrome 原生能力，最小权限、本地优先、明确浏览器扩展边界。
@@ -137,12 +137,12 @@ sequenceDiagram
 ```json
 {
   "manifest_version": 3,
-  "name": "Workspace Local Apps",
+  "name": "TabSpace",
   "version": "0.1.0",
   "permissions": ["tabs", "tabGroups", "storage", "sidePanel", "nativeMessaging"],
   "background": {"service_worker": "background.js", "type": "module"},
   "side_panel": {"default_path": "sidepanel.html"},
-  "action": {"default_title": "Workspace"}
+  "action": {"default_title": "打开 TabSpace 侧栏"}
 }
 ```
 

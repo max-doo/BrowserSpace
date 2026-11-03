@@ -1,4 +1,4 @@
-﻿param(
+param(
   [Parameter(Mandatory = $true)][ValidatePattern('^[a-p]{32}$')][string]$ExtensionId,
   [switch]$SkipBuild
 )
@@ -10,7 +10,7 @@ if (-not $SkipBuild) {
   try { & go build -trimpath -o $sourceBinary .; if ($LASTEXITCODE -ne 0) { throw 'Host 构建失败' } } finally { Pop-Location }
 }
 if (-not (Test-Path -LiteralPath $sourceBinary)) { throw '缺少 Native Host 可执行程序' }
-$installRoot = Join-Path $env:LOCALAPPDATA 'WorkspaceLocalApps'
+$installRoot = Join-Path $env:LOCALAPPDATA 'TabSpace'
 New-Item -ItemType Directory -Path $installRoot -Force | Out-Null
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 & icacls.exe $installRoot '/inheritance:r' '/grant:r' "*${identity}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
@@ -40,7 +40,7 @@ if (-not $originList.Contains($origin)) { $originList.Add($origin) }
 & $targetBinary --shutdown
 Start-Sleep -Milliseconds 150
 & $targetBinary --initialize
-$manifest = @{name='dev.workspace.local_host';description='Workspace Local Apps';path=$targetBinary;type='stdio';allowed_origins=$origins}
+$manifest = @{name='dev.workspace.local_host';description='TabSpace Native Host';path=$targetBinary;type='stdio';allowed_origins=$origins}
 $manifestPath = Join-Path $installRoot 'native-host.json'
 [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
 $registryPath = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\dev.workspace.local_host'
