@@ -1,3 +1,5 @@
+import { pageKey, parsePageKey, sanitizePageOrder } from "./page-order";
+
 export const colors = [
   "blue",
   "green",
@@ -15,12 +17,19 @@ export type Workspace = {
   name: string;
   color: Color;
   createdAt: string;
+  hidden?: boolean;
+  /** 固定页与应用关联的显式展示顺序；缺失时按两个数组的默认顺序。 */
+  pageOrder?: string[];
 };
 export type Shortcut = {
   id: string;
   workspaceId: string;
   name: string;
   url: string;
+};
+export type AppLink = {
+  appId: string;
+  workspaceId: string;
 };
 export type Language = "auto" | "zh" | "en";
 export type Settings = {
@@ -31,7 +40,7 @@ export type Config = {
   version: 1;
   workspaces: Workspace[];
   shortcuts: Shortcut[];
-  apps: { appId: string; workspaceId: string }[];
+  apps: AppLink[];
   settings: Settings;
 };
 export type Tab = {
@@ -45,9 +54,14 @@ export type Tab = {
   workspaceId?: string;
   groupId: number;
   appId?: string;
+  /** 当前浏览器会话中与此标签关联的固定入口。 */
+  shortcutId?: string;
 };
 export type SavedTab = {
+  /** 按网址重建的待打开实例，不与同网址的已打开页面合并。 */
   restoreAsNewGroup?: boolean;
+  shortcutId?: string;
+  shortcutUrl?: string;
   id: string;
   workspaceId: string;
   title: string;
@@ -88,6 +102,8 @@ export type Action =
   | { type: "VIEW" }
   | { type: "WORKSPACE_SAVE"; id?: string; name: string; color: Color }
   | { type: "WORKSPACE_CLOSE"; id: string }
+  | { type: "WORKSPACE_HIDE"; id: string }
+  | { type: "WORKSPACE_UNHIDE"; id: string; restoreAndActivate?: boolean }
   | { type: "WORKSPACE_RECREATE"; id: string }
   | { type: "WORKSPACE_RESUME"; id: string; savedTabId?: string }
   | { type: "WORKSPACE_REMOVE"; id: string; closeTabs: boolean }
@@ -98,6 +114,7 @@ export type Action =
   | { type: "TAB_MOVE_WORKSPACE"; workspaceId: string; sourceWorkspaceId: string; tabId: number }
   | { type: "TAB_FOCUS"; tabId: number }
   | { type: "TAB_REMOVE"; tabId: number; close: boolean }
+  | { type: "SAVED_TAB_REMOVE"; workspaceId: string; id: string }
   | { type: "TAB_MOVE"; tabId: number; index: number }
   | { type: "GROUP_ADOPT"; workspaceId: string; groupId: number }
   | { type: "GROUP_IMPORT"; groupId: number }
@@ -107,8 +124,9 @@ export type Action =
       name: string;
       url: string;
       id?: string;
+      tabId?: number;
     }
-  | { type: "SHORTCUT_MOVE"; workspaceId: string; id: string; targetId: string; after: boolean }
+  | { type: "PAGE_MOVE"; workspaceId: string; source: string; target: string; after: boolean }
   | { type: "SHORTCUT_REMOVE"; id: string }
   | { type: "SHORTCUT_OPEN"; id: string }
   | { type: "WORKSPACE_RESTORE"; id: string }
@@ -157,7 +175,7 @@ export function validateConfig(value: unknown): Config {
   )
     throw new Error("配置文件格式错误");
   const ids = new Set<string>();
-  const workspaces = c.workspaces.map((w) => {
+  const workspaces: Workspace[] = c.workspaces.map((w) => {
     if (
       typeof w.id !== "string" ||
       !w.id ||
@@ -178,6 +196,7 @@ export function validateConfig(value: unknown): Config {
         typeof w.createdAt === "string"
           ? w.createdAt
           : new Date().toISOString(),
+      ...(w.hidden ? { hidden: true } : {}),
     };
   });
   const shortcutIds = new Set<string>();
@@ -214,6 +233,20 @@ export function validateConfig(value: unknown): Config {
     appKeys.add(key);
     return { appId: a.appId, workspaceId: a.workspaceId };
   });
+  const allowedKeys = new Map<string, Set<string>>(
+    workspaces.map((workspace) => [workspace.id, new Set<string>()]),
+  );
+  for (const shortcut of shortcuts)
+    allowedKeys.get(shortcut.workspaceId)?.add(pageKey("shortcut", shortcut.id));
+  for (const link of apps)
+    allowedKeys.get(link.workspaceId)?.add(pageKey("app", link.appId));
+  workspaces.forEach((workspace, index) => {
+    const allowed = allowedKeys.get(workspace.id);
+    if (!allowed) return;
+    // 每个工作区最多 2000 个固定页 + 500 个应用；超出的导入数据直接截断。
+    const pageOrder = sanitizePageOrder(c.workspaces[index].pageOrder, allowed).slice(0, 2500);
+    if (pageOrder.length) workspace.pageOrder = pageOrder;
+  });
   return {
     version: 1,
     workspaces,
@@ -242,6 +275,8 @@ export function isAction(input: unknown): input is Action {
     VIEW: [],
     WORKSPACE_SAVE: ["id", "name", "color"],
     WORKSPACE_CLOSE: ["id"],
+    WORKSPACE_HIDE: ["id"],
+    WORKSPACE_UNHIDE: ["id", "restoreAndActivate"],
     WORKSPACE_RECREATE: ["id"],
     WORKSPACE_RESUME: ["id", "savedTabId"],
     WORKSPACE_REMOVE: ["id", "closeTabs"],
@@ -252,11 +287,12 @@ export function isAction(input: unknown): input is Action {
     TAB_MOVE_WORKSPACE: ["workspaceId", "sourceWorkspaceId", "tabId"],
     TAB_FOCUS: ["tabId"],
     TAB_REMOVE: ["tabId", "close"],
+    SAVED_TAB_REMOVE: ["workspaceId", "id"],
     TAB_MOVE: ["tabId", "index"],
     GROUP_ADOPT: ["workspaceId", "groupId"],
     GROUP_IMPORT: ["groupId"],
-    SHORTCUT_SAVE: ["id", "workspaceId", "name", "url"],
-    SHORTCUT_MOVE: ["workspaceId", "id", "targetId", "after"],
+    SHORTCUT_SAVE: ["id", "workspaceId", "name", "url", "tabId"],
+    PAGE_MOVE: ["workspaceId", "source", "target", "after"],
     SHORTCUT_REMOVE: ["id"],
     SHORTCUT_OPEN: ["id"],
     WORKSPACE_RESTORE: ["id"],
@@ -284,11 +320,18 @@ export function isAction(input: unknown): input is Action {
       return str("id") && typeof a.closeTabs === "boolean";
     case "WORKSPACE_ACTIVATE":
     case "WORKSPACE_CLOSE":
+    case "WORKSPACE_HIDE":
     case "WORKSPACE_RECREATE":
     case "SHORTCUT_REMOVE":
     case "SHORTCUT_OPEN":
     case "WORKSPACE_RESTORE":
       return str("id");
+    case "WORKSPACE_UNHIDE":
+      return (
+        str("id") &&
+        (a.restoreAndActivate === undefined ||
+          typeof a.restoreAndActivate === "boolean")
+      );
     case "WORKSPACE_RESUME":
       return str("id") && str("savedTabId", true);
     case "WORKSPACE_REORDER":
@@ -307,16 +350,25 @@ export function isAction(input: unknown): input is Action {
       return int("tabId");
     case "TAB_REMOVE":
       return int("tabId") && typeof a.close === "boolean";
+    case "SAVED_TAB_REMOVE":
+      return str("workspaceId") && str("id");
     case "TAB_MOVE":
       return int("tabId") && int("index");
     case "GROUP_ADOPT":
       return str("workspaceId") && int("groupId");
     case "GROUP_IMPORT":
       return int("groupId");
-    case "SHORTCUT_MOVE":
-      return str("workspaceId") && str("id") && str("targetId") && typeof a.after === "boolean";
+    case "PAGE_MOVE":
+      return (
+        str("workspaceId") &&
+        str("source") &&
+        str("target") &&
+        parsePageKey(a.source as string) !== undefined &&
+        parsePageKey(a.target as string) !== undefined &&
+        typeof a.after === "boolean"
+      );
     case "SHORTCUT_SAVE":
-      return str("id", true) && str("workspaceId") && str("name") && str("url");
+      return str("id", true) && str("workspaceId") && str("name") && str("url") && int("tabId", true);
     case "SETTINGS": {
       const s = a.settings as Settings | undefined;
       return Boolean(

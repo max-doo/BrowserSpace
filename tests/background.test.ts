@@ -81,21 +81,17 @@ describe('后台消息来源与分组事件', () => {
     expect(removed).not.toHaveBeenCalled();
   });
 
-  it('仅确定原组不可恢复时返回重新创建入口所需的错误类型', async () => {
+  it('实际恢复失败时返回操作错误，不要求用户确认重建', async () => {
     const { WorkspaceService: Service } = await import('../apps/extension/src/background/workspace-service');
-    const { NativeGroupUnavailableError } = await import('../apps/extension/src/background/native-group-restore');
     const execute = vi.spyOn(Service.prototype, 'execute');
     const { listener } = await loadBackground();
     const sender = { id: 'test-extension', url: 'chrome-extension://test-extension/sidepanel.html' };
-    for (const [error, code] of [
-      [new NativeGroupUnavailableError('原组无法恢复'), 'GROUP_RESTORE_REQUIRED'],
-      [new Error('未能确认分组已完整恢复'), 'ACTION_FAILED'],
-    ] as const) {
-      execute.mockRejectedValueOnce(error);
+    for (const message of ['标签创建失败', '未能确认分组已完整恢复']) {
+      execute.mockRejectedValueOnce(new Error(message));
       const respond = vi.fn();
       listener({ action: { type: 'WORKSPACE_RESUME', id: 'work' }, windowId: 1 }, sender, respond);
       await vi.waitFor(() => expect(respond).toHaveBeenCalledWith(expect.objectContaining({
-        ok: false, error: expect.objectContaining({ code }),
+        ok: false, error: { code: 'ACTION_FAILED', message },
       })));
     }
   });

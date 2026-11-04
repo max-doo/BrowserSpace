@@ -43,13 +43,20 @@ describe("最近关闭的原生整组恢复", () => {
     expect(f.api.sessions.restore).not.toHaveBeenCalled();
   });
 
-  it("接口报错且没有实际恢复时报告失败，不盲目重试", async () => {
+  it("接口报错且没有实际恢复时允许调用方自动重建，不重试原生恢复", async () => {
     const f = fixture();
     f.api.sessions.restore.mockImplementation(async () => { throw new Error("No active tab."); });
-    const rejected = expect(f.run()).rejects.toThrow("未能确认分组已完整恢复");
+    const result = f.run();
     await vi.advanceTimersByTimeAsync(3500);
-    await rejected;
+    expect(await result).toBeUndefined();
     expect(f.api.sessions.restore).toHaveBeenCalledTimes(1);
+  });
+
+  it("查询最近关闭记录失败时允许重建，不调用会话恢复", async () => {
+    const f = fixture();
+    f.api.sessions.getRecentlyClosed.mockRejectedValue(new Error("session unavailable"));
+    expect(await f.run()).toBeUndefined();
+    expect(f.api.sessions.restore).not.toHaveBeenCalled();
   });
 
   it("重复网址按数量匹配，缺页或额外页面不能被误判为完整恢复", async () => {

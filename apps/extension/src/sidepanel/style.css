@@ -563,7 +563,7 @@ main {
   transition: background-color 0.15s ease;
   padding-right: 6px;
 }
-.row.shortcut-drop-before::before, .row.shortcut-drop-after::after {
+.row.page-drop-before::before, .row.page-drop-after::after {
   content: "";
   position: absolute;
   left: 0;
@@ -573,8 +573,10 @@ main {
   border-radius: 2px;
   pointer-events: none;
 }
-.row.shortcut-drop-before::before { top: -2px; }
-.row.shortcut-drop-after::after { bottom: -2px; }
+.row.page-drop-before::before { top: -2px; }
+.row.page-drop-after::after { bottom: -2px; }
+.tabs .row[draggable="true"] { cursor: grab; }
+.tabs .row[draggable="true"]:active { cursor: grabbing; }
 .row.active {
   background: var(--surface-active);
   border-color: transparent;
@@ -610,6 +612,17 @@ main {
 .row-icon.is-closed {
   filter: grayscale(1);
   opacity: 0.45;
+}
+/* 本地应用与标签同级展示，仅用简洁标签区分。 */
+.tabs .row .row-main > span.app-badge {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  font-weight: 500;
+  line-height: 16px;
 }
 .row-icon > svg {
   color: var(--muted);
@@ -1330,3 +1343,141 @@ dialog .check input { min-height: 18px; width: 18px; height: 18px; flex: 0 0 aut
 .search-result-text small { color: var(--muted); font-size: var(--font-caption); }
 .search-empty { color: var(--muted); font-size: var(--font-body); margin: 6px 8px 10px; }
 .search-hint { margin: 14px; }
+
+/* Hidden Workspaces Bottom Bar Entry & Popover */
+.hidden-workspaces-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.hidden-workspaces-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  white-space: nowrap;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.hidden-workspaces-switch:hover,
+.hidden-workspaces-switch.is-active {
+  color: inherit;
+  background: var(--surface-hover);
+}
+.hidden-workspaces-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  top: auto;
+  right: auto;
+  width: 260px;
+  max-width: calc(100vw - 24px);
+  max-height: min(320px, 50dvh);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--menu-surface);
+  box-shadow: var(--menu-shadow);
+  z-index: 100;
+  padding: 4px;
+  font-size: var(--font-body);
+}
+.hidden-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--font-caption);
+  font-weight: 600;
+  color: var(--muted);
+}
+.hidden-menu-badge {
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--surface-hover);
+  color: var(--muted);
+  font-size: 11px;
+}
+.hidden-menu-list {
+  overflow-y: auto;
+  max-height: 240px;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hidden-menu-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--muted);
+}
+.hidden-menu-empty svg {
+  opacity: 0.5;
+  color: var(--muted);
+}
+.hidden-menu-empty span {
+  font-size: var(--font-body);
+  color: var(--text);
+  font-weight: 500;
+}
+.hidden-workspace-item {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+}
+.hidden-workspace-item:hover {
+  background: var(--menu-hover);
+}
+.hidden-workspace-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px 0 0 6px;
+}
+.hidden-workspace-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-body);
+}
+.hidden-workspace-count {
+  font-size: var(--font-caption);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.hidden-workspace-unhide-btn {
+  padding: 6px;
+  opacity: 0.6;
+  border-radius: 0 6px 6px 0;
+}
+.hidden-workspace-item:hover .hidden-workspace-unhide-btn {
+  opacity: 1;
+}
+.hidden-workspace-unhide-btn:hover {
+  background: var(--surface-active);
+  color: var(--accent);
+}

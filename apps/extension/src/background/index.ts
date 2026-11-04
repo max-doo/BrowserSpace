@@ -4,7 +4,6 @@ import {
   type AppInfo,
 } from "../../../../packages/contracts/workspace";
 import { WorkspaceService } from "./workspace-service";
-import { NativeGroupUnavailableError } from "./native-group-restore";
 import { native } from "../infra/native";
 import { resolveLanguage } from "../i18n";
 
@@ -95,7 +94,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
           service.openApp(windowId, action.appId!, result.previewUrl),
         );
       } else if (action.method === "APP_STOP") {
-        await enqueue(() => service.closeApp(windowId, action.appId!));
+        await enqueue(() => service.closeApp(action.appId!));
+      } else if (action.method === "APP_UNREGISTER") {
+        await enqueue(() => service.unlinkApp(action.appId!));
       }
       changed();
       return result;
@@ -127,7 +128,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
       respond({
         ok: false,
         error: {
-          code: error instanceof NativeGroupUnavailableError ? "GROUP_RESTORE_REQUIRED" : "ACTION_FAILED",
+          code: "ACTION_FAILED",
           message: error instanceof Error ? error.message : "操作失败",
         },
       }),

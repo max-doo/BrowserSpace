@@ -61,7 +61,7 @@ export default defineConfig(({ command, mode }) => {
     // manifest 由 CRXJS 转换后输出，不能放入原样复制的 public 目录。
     publicDir: "public",
     server: {
-      host: "localhost",
+      host: extensionDev ? "127.0.0.1" : "localhost",
       port: extensionDev ? 5174 : 5173,
       strictPort: true,
       hmr: { host: extensionDev ? "localhost" : "127.0.0.1" },

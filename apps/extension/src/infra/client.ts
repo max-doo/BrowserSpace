@@ -7,6 +7,7 @@ import {
   validateConfig,
   validUrl,
 } from "../../../../packages/contracts/workspace";
+import { movePageKey, orderedPageKeys } from "../../../../packages/contracts/page-order";
 export const extension =
   typeof chrome !== "undefined" && Boolean(chrome.runtime?.id);
 let windowId: number | undefined;
@@ -47,19 +48,16 @@ export async function send<T = View>(action: Action): Promise<T> {
         name: action.name,
         url: validUrl(action.url),
       });
-    if (action.type === "SHORTCUT_MOVE") {
-      const items = preview.shortcuts.filter((s) => s.workspaceId === action.workspaceId);
-      const source = items.findIndex((s) => s.id === action.id);
-      const target = items.findIndex((s) => s.id === action.targetId);
-      if (source >= 0 && target >= 0 && source !== target) {
-        const [item] = items.splice(source, 1);
-        items.splice(items.findIndex((s) => s.id === action.targetId) + (action.after ? 1 : 0), 0, item);
-        let index = 0;
-        preview.shortcuts = preview.shortcuts.map((s) => s.workspaceId === action.workspaceId ? items[index++] : s);
-      }
-    }
     if (action.type === "SHORTCUT_REMOVE")
       preview.shortcuts = preview.shortcuts.filter((s) => s.id !== action.id);
+    if (action.type === "PAGE_MOVE") {
+      const workspace = preview.workspaces.find((w) => w.id === action.workspaceId);
+      if (workspace) {
+        const keys = orderedPageKeys(preview.shortcuts, preview.apps, workspace.id, workspace.pageOrder);
+        if (keys.includes(action.source) && keys.includes(action.target))
+          workspace.pageOrder = movePageKey(keys, action.source, action.target, action.after);
+      }
+    }
     if (action.type === "SETTINGS") preview.settings = action.settings;
     if (action.type === "IMPORT") preview = validateConfig(action.config);
     return {
