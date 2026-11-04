@@ -1,0 +1,14 @@
+{
+  "appDescription": {
+    "message": "把标签页保存为工作区，一键切换、关闭与恢复，并可关联本地开发应用；数据仅保存在本机。"
+  },
+  "actionTitle": {
+    "message": "打开 TabSpace 侧栏"
+  },
+  "commandNextWorkspace": {
+    "message": "下一个工作区"
+  },
+  "commandPreviousWorkspace": {
+    "message": "上一个工作区"
+  }
+}

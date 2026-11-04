@@ -1085,6 +1085,36 @@ dialog {
 dialog::backdrop {
   background: #0007;
 }
+.privacy-gate {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.privacy-gate h2 {
+  margin: 0;
+  font-size: var(--font-title);
+  line-height: 1.3;
+}
+.privacy-gate p {
+  margin: 0;
+  color: var(--muted);
+}
+.privacy-gate .primary {
+  align-self: flex-end;
+}
+.privacy-gate .privacy-policy-link {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+}
+.privacy-gate .privacy-policy-link:hover:not(:disabled) {
+  background: none;
+  text-decoration: none;
+}
 .dialog-heading {
   display: flex;
   justify-content: space-between;

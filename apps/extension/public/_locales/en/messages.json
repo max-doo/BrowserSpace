@@ -1,0 +1,14 @@
+{
+  "appDescription": {
+    "message": "Organize tabs into persistent workspaces, restore closed groups, and link local dev apps. Data stays on your device."
+  },
+  "actionTitle": {
+    "message": "Open TabSpace side panel"
+  },
+  "commandNextWorkspace": {
+    "message": "Next workspace"
+  },
+  "commandPreviousWorkspace": {
+    "message": "Previous workspace"
+  }
+}

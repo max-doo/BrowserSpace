@@ -246,6 +246,46 @@ function Modal({
     </dialog>
   );
 }
+
+function openPrivacyPolicy() {
+  if (extension) {
+    void chrome.tabs.create({ url: chrome.runtime.getURL("privacy.html") });
+    return;
+  }
+  window.open("privacy.html", "_blank", "noopener,noreferrer");
+}
+
+function PrivacyGate({ onStart }: { onStart: () => void }) {
+  const { t } = useI18n();
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="privacy-gate"
+      aria-labelledby="privacy-gate-title"
+      onCancel={(event) => event.preventDefault()}
+    >
+      <h2 id="privacy-gate-title">{t("privacyNoticeTitle")}</h2>
+      <p>{t("privacyNoticeIntro")}</p>
+      <p>{t("privacyNoticeHistory")}</p>
+      <p>{t("privacyNoticeStorage")}</p>
+      <p>{t("privacyNoticeNative")}</p>
+      <button type="button" className="privacy-policy-link" onClick={openPrivacyPolicy}>
+        {t("viewPrivacyPolicy")}
+      </button>
+      <p className="muted">{t("privacyNoticeConsent")}</p>
+      <button type="button" className="primary" autoFocus onClick={onStart}>
+        {t("privacyNoticeStart")}
+      </button>
+    </dialog>
+  );
+}
+
 type Editor =
   | { kind: "workspace"; id?: string }
   | { kind: "shortcut"; workspaceId: string; item?: Shortcut }
@@ -308,6 +348,13 @@ export default function App() {
   const lang = resolveLanguage(view?.config.settings.language);
   const t = useCallback((key: TranslationKey, params?: Record<string, string | number>) => translate(lang, key, params), [lang]);
   const [showApps, setShowApps] = useState(false);
+  const [privacyAcked, setPrivacyAcked] = useState(
+    () => localStorage.getItem("tabspace-privacy-ack-v1") === "1",
+  );
+  const acknowledgePrivacy = useCallback(() => {
+    localStorage.setItem("tabspace-privacy-ack-v1", "1");
+    setPrivacyAcked(true);
+  }, []);
   const [searchQuery, setSearchQuery] = useState("");
   const [grouped, setGrouped] = useState(() => localStorage.getItem("workspace-view") === "grouped");
   const [collapsed, setCollapsed] = useState<string[]>([]);
@@ -1502,6 +1549,11 @@ export default function App() {
                 </select>
               </div>
               <div className="settings-section">
+                <h3>{t("privacy")}</h3>
+                <p>{t("privacyDesc")}</p>
+                <button type="button" onClick={openPrivacyPolicy}>{t("viewPrivacyPolicy")}</button>
+              </div>
+              <div className="settings-section">
               <h3>{t("workspaceSettings")}</h3>
               <label className="check">
                 <input
@@ -1632,6 +1684,7 @@ export default function App() {
           )}
         </Modal>
       )}
+      {extension && !privacyAcked && <PrivacyGate onStart={acknowledgePrivacy} />}
       </div>
     </I18nProvider>
   );

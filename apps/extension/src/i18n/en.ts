@@ -130,6 +130,16 @@ export const en: Record<TranslationKey, string> = {
 
   // Settings & Backup
   settings: "Settings",
+  privacy: "Privacy",
+  privacyDesc: "TabSpace processes tab and history data locally and does not upload it to the developer's servers.",
+  viewPrivacyPolicy: "View privacy policy",
+  privacyNoticeTitle: "About your data",
+  privacyNoticeIntro: "TabSpace reads tab titles, URLs, and icons to save, switch, and restore workspaces.",
+  privacyNoticeHistory: "Browser history in the current Chrome profile is queried only on this device when you search; results are never uploaded.",
+  privacyNoticeStorage: "Workspaces, pinned pages, and settings are stored in your browser on this device and are not sent to the developer's servers.",
+  privacyNoticeNative: "Local app features require a separate Windows helper; everything else works without it.",
+  privacyNoticeConsent: "By selecting “Get started”, you acknowledge this notice.",
+  privacyNoticeStart: "Get started",
   language: "Language",
   languageDesc: "Choose the display language for the extension. Defaults to browser language.",
   languageAuto: "Follow Browser (Default)",

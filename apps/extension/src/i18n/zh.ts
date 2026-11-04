@@ -128,6 +128,16 @@ export const zh = {
 
   // 设置与备份
   settings: "设置",
+  privacy: "隐私",
+  privacyDesc: "TabSpace 只在本机处理标签页与浏览历史数据，不会上传到开发者服务器。",
+  viewPrivacyPolicy: "查看隐私政策",
+  privacyNoticeTitle: "关于你的数据",
+  privacyNoticeIntro: "TabSpace 需要读取标签页的标题、网址和图标，用来保存、切换和恢复工作区。",
+  privacyNoticeHistory: "只有在你使用搜索时，才会查询当前 Chrome 配置中的浏览历史；结果不会上传。",
+  privacyNoticeStorage: "工作区、固定页面和设置保存在本机浏览器存储中，不会发送到开发者服务器。",
+  privacyNoticeNative: "本地应用功能需要单独安装 Windows 组件；未安装时其他功能正常使用。",
+  privacyNoticeConsent: "点击“开始使用”即表示你已阅读并同意上述说明。",
+  privacyNoticeStart: "开始使用",
   language: "界面语言",
   languageDesc: "选择扩展界面的显示语言，默认自动跟随浏览器语言。",
   languageAuto: "跟随浏览器（默认）",

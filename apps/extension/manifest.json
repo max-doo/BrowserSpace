@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
   "name": "TabSpace",
-  "description": "工作区、标签分组与本地应用。",
+  "description": "__MSG_appDescription__",
   "version": "0.1.0",
+  "default_locale": "en",
   "minimum_chrome_version": "116",
   "permissions": ["tabs", "tabGroups", "storage", "sidePanel", "nativeMessaging", "contextMenus", "favicon", "history", "sessions"],
   "host_permissions": ["*://localhost/*", "*://127.0.0.1/*", "*://[::1]/*"],
@@ -13,13 +14,13 @@
     "128": "icons/icon-128.png"
   },
   "commands": {
-    "next-workspace": { "description": "下一个工作区" },
-    "previous-workspace": { "description": "上一个工作区" }
+    "next-workspace": { "description": "__MSG_commandNextWorkspace__" },
+    "previous-workspace": { "description": "__MSG_commandPreviousWorkspace__" }
   },
   "background": { "service_worker": "src/background/index.ts", "type": "module" },
   "side_panel": { "default_path": "sidepanel.html" },
   "action": {
-    "default_title": "打开 TabSpace 侧栏",
+    "default_title": "__MSG_actionTitle__",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
