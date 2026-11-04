@@ -67,7 +67,7 @@ describe('后台消息来源与分组事件', () => {
     const group = { id: 10, windowId: 1, title: '研究', color: 'green', collapsed: false } as chrome.tabGroups.TabGroup;
     removeGroup(group);
     await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledWith({ type: 'CHANGED' }));
-    expect(removed).toHaveBeenCalledWith(group);
+    expect(removed).toHaveBeenCalledWith(group, expect.any(Number));
     expect(removed.mock.invocationCallOrder[0]).toBeLessThan(sendMessage.mock.invocationCallOrder[0]);
   });
 
@@ -79,5 +79,24 @@ describe('后台消息来源与分组事件', () => {
     removeGroup({ id: 10, windowId: 1 } as chrome.tabGroups.TabGroup);
     await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2));
     expect(removed).not.toHaveBeenCalled();
+  });
+
+  it('仅确定原组不可恢复时返回重新创建入口所需的错误类型', async () => {
+    const { WorkspaceService: Service } = await import('../apps/extension/src/background/workspace-service');
+    const { NativeGroupUnavailableError } = await import('../apps/extension/src/background/native-group-restore');
+    const execute = vi.spyOn(Service.prototype, 'execute');
+    const { listener } = await loadBackground();
+    const sender = { id: 'test-extension', url: 'chrome-extension://test-extension/sidepanel.html' };
+    for (const [error, code] of [
+      [new NativeGroupUnavailableError('原组无法恢复'), 'GROUP_RESTORE_REQUIRED'],
+      [new Error('未能确认分组已完整恢复'), 'ACTION_FAILED'],
+    ] as const) {
+      execute.mockRejectedValueOnce(error);
+      const respond = vi.fn();
+      listener({ action: { type: 'WORKSPACE_RESUME', id: 'work' }, windowId: 1 }, sender, respond);
+      await vi.waitFor(() => expect(respond).toHaveBeenCalledWith(expect.objectContaining({
+        ok: false, error: expect.objectContaining({ code }),
+      })));
+    }
   });
 });

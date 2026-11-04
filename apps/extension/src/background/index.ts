@@ -4,7 +4,9 @@ import {
   type AppInfo,
 } from "../../../../packages/contracts/workspace";
 import { WorkspaceService } from "./workspace-service";
+import { NativeGroupUnavailableError } from "./native-group-restore";
 import { native } from "../infra/native";
+import { resolveLanguage } from "../i18n";
 
 const service = new WorkspaceService(chrome);
 let queue: Promise<unknown> = Promise.resolve();
@@ -112,6 +114,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
         "WORKSPACE_REORDER",
         "GROUP_IMPORT",
         "IMPORT",
+        "SETTINGS",
       ].includes(action.type)
     )
       void refreshMenus();
@@ -124,7 +127,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
       respond({
         ok: false,
         error: {
-          code: "ACTION_FAILED",
+          code: error instanceof NativeGroupUnavailableError ? "GROUP_RESTORE_REQUIRED" : "ACTION_FAILED",
           message: error instanceof Error ? error.message : "操作失败",
         },
       }),
@@ -179,11 +182,9 @@ chrome.tabGroups?.onMoved?.addListener((group) =>
   syncGroup(group, false, true),
 );
 chrome.tabGroups?.onRemoved?.addListener((group) => {
-  void enqueue(() => closingWindows.has(group.windowId) ? Promise.resolve(false) : service.removeGroup(group))
-    .then((modified) => {
-      changed();
-      if (modified) void refreshMenus();
-    })
+  const closedAt = Date.now();
+  void enqueue(() => closingWindows.has(group.windowId) ? Promise.resolve(false) : service.removeGroup(group, closedAt))
+    .then(changed)
     .catch(console.error);
 });
 chrome.windows?.onRemoved?.addListener((windowId) => {
@@ -222,10 +223,11 @@ async function refreshMenus() {
   if (!chrome.contextMenus) return;
   await enqueue(async () => {
     const config = await service.config();
+    const lang = resolveLanguage(config.settings.language);
     await chrome.contextMenus.removeAll();
     chrome.contextMenus.create({
       id: "workspace",
-      title: "移入工作区",
+      title: lang === "zh" ? "移入工作区" : "Move to workspace",
       contexts: ["page"],
     });
     for (const w of config.workspaces)

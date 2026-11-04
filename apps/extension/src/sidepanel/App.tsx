@@ -16,10 +16,17 @@ import {
   type AppInfo,
   type Color,
   type Config,
+  type Language,
   type Shortcut,
   type View,
   type Workspace,
 } from "../../../../packages/contracts/workspace";
+import {
+  resolveLanguage,
+  t as translate,
+  type TranslationKey,
+} from "../i18n";
+import { I18nProvider, useI18n } from "../i18n/context";
 import { extension, send } from "../infra/client";
 import { pageRows } from "./page-rows";
 import "./style.css";
@@ -37,12 +44,12 @@ const icons = {
   grid: LayoutGrid,
 } as const;
 type IconName = keyof typeof icons;
-const statusNames = {
-  stopped: "未运行",
-  starting: "正在启动",
-  ready: "运行中",
-  failed: "启动失败",
-  port_conflict: "端口占用",
+const statusKeyMap: Record<string, TranslationKey> = {
+  stopped: "status_stopped",
+  starting: "status_starting",
+  ready: "status_ready",
+  failed: "status_failed",
+  port_conflict: "status_port_conflict",
 };
 export function Icon({ name, size = 15, strokeWidth = 1.8 }: { name: IconName; size?: number; strokeWidth?: number }) {
   const LucideIcon = icons[name];
@@ -100,12 +107,12 @@ function Tool({
     </button>
   );
 }
-const colorNames: Record<Color, string> = {
-  blue: "蓝", green: "绿", orange: "橙", purple: "紫", pink: "粉",
-  cyan: "青", red: "红", yellow: "黄", grey: "灰",
-};
-
 function ColorPicker({ initialColor }: { initialColor: Color }) {
+  const { t } = useI18n();
+  const colorNames: Record<Color, string> = {
+    blue: t("color_blue"), green: t("color_green"), orange: t("color_orange"), purple: t("color_purple"), pink: t("color_pink"),
+    cyan: t("color_cyan"), red: t("color_red"), yellow: t("color_yellow"), grey: t("color_grey"),
+  };
   const [selected, setSelected] = useState(initialColor);
   const [active, setActive] = useState(initialColor);
   const [open, setOpen] = useState(false);
@@ -183,7 +190,7 @@ function ColorPicker({ initialColor }: { initialColor: Color }) {
     <div className="color-field" ref={ref} onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
     }}>
-      <span id="workspace-color-label">颜色</span>
+      <span id="workspace-color-label">{t("color_label")}</span>
       <input type="hidden" name="color" value={selected} />
       <button ref={triggerRef} type="button" className="color-trigger" role="combobox"
         aria-labelledby="workspace-color-label" aria-expanded={open} aria-controls="workspace-color-options"
@@ -211,6 +218,7 @@ function Modal({
   close: () => void;
   children: ReactNode;
 }) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current;
@@ -227,7 +235,7 @@ function Modal({
     >
       <div className="dialog-heading">
         <h2>{title}</h2>
-        <Tool label="关闭" icon="close" onClick={close} />
+        <Tool label={t("close")} icon="close" onClick={close} />
       </div>
       {children}
     </dialog>
@@ -247,9 +255,10 @@ function searchSite(url?: string) {
 function SearchPanel({ view, query, onOpenPage, onOpenHistory }: {
   view: View;
   query: string;
-  onOpenPage: (workspaceId: string, tabId?: number, shortcutId?: string) => void;
+  onOpenPage: (workspaceId: string, tabId?: number, shortcutId?: string, savedTabId?: string) => void;
   onOpenHistory: (url: string) => void;
 }) {
+  const { t } = useI18n();
   const [history, setHistory] = useState<chrome.history.HistoryItem[]>([]);
   const [historyError, setHistoryError] = useState("");
   const [searchedHistory, setSearchedHistory] = useState("");
@@ -260,35 +269,37 @@ function SearchPanel({ view, query, onOpenPage, onOpenHistory }: {
     const timer = setTimeout(() => {
       void chrome.history.search({ text: query.trim(), startTime: 0, maxResults: 50 }).then((items) => {
         if (!cancelled) { setHistory(items.filter((item) => item.url)); setHistoryError(""); setSearchedHistory(query); }
-      }).catch(() => { if (!cancelled) { setHistory([]); setHistoryError("无法读取浏览历史"); setSearchedHistory(query); } });
+      }).catch(() => { if (!cancelled) { setHistory([]); setHistoryError(t("searchHistoryError")); setSearchedHistory(query); } });
     }, 200);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [query, term]);
+  }, [query, term, t]);
   const pages = term ? view.config.workspaces.flatMap((workspace) =>
-    pageRows(view.tabs.filter((tab) => tab.workspaceId === workspace.id), view.config.shortcuts.filter((item) => item.workspaceId === workspace.id))
-      .filter(({ tab, shortcut }) => [shortcut?.name, shortcut?.url, tab?.title, tab?.url].some((value) => value?.toLocaleLowerCase().includes(term)))
+    pageRows(view.tabs.filter((tab) => tab.workspaceId === workspace.id), view.config.shortcuts.filter((item) => item.workspaceId === workspace.id), view.savedTabs.filter((item) => item.workspaceId === workspace.id))
+      .filter(({ tab, shortcut, savedTab }) => [shortcut?.name, shortcut?.url, tab?.title, tab?.url, savedTab?.title, savedTab?.url].some((value) => value?.toLocaleLowerCase().includes(term)))
       .map((row) => ({ ...row, workspace })),
   ) : [];
-  return <section className="search-menu" aria-label="搜索结果">
+  return <section className="search-menu" aria-label={t("searchResults")}>
     {term ? <div className="search-results">
       <div className="search-group">
-      <h2><File size={14} aria-hidden="true" />工作区页面</h2>
-      {pages.length ? pages.map(({ tab, shortcut, workspace }) => <button className="search-result" key={`${workspace.id}:${shortcut?.id ?? tab?.id}`} onClick={() => onOpenPage(workspace.id, tab?.id, shortcut?.id)}>
-        <TabIcon src={tab?.favicon} pageUrl={shortcut?.url || tab?.url} />
-        <span className="search-result-text"><span>{shortcut?.name || tab?.title || tab?.url}</span><small>{workspace.name} · {searchSite(shortcut?.url || tab?.url)}</small></span>
-      </button>) : <p className="search-empty">无匹配页面</p>}
+      <h2><File size={14} aria-hidden="true" />{t("searchWorkspacePages")}</h2>
+      {pages.length ? pages.map(({ tab, shortcut, savedTab, workspace }) => <button className="search-result" key={`${workspace.id}:${shortcut?.id ?? savedTab?.id ?? tab?.id}`} onClick={() => onOpenPage(workspace.id, tab?.id, shortcut?.id, savedTab?.id)}>
+        <TabIcon src={tab?.favicon || savedTab?.favicon} pageUrl={shortcut?.url || tab?.url || savedTab?.url} />
+        <span className="search-result-text"><span>{shortcut?.name || tab?.title || savedTab?.title || tab?.url || savedTab?.url}</span><small>{workspace.name} · {searchSite(shortcut?.url || tab?.url || savedTab?.url)}</small></span>
+      </button>) : <p className="search-empty">{t("searchNoMatchingPages")}</p>}
       </div>
       <div className="search-group">
-      <h2><History size={14} aria-hidden="true" />浏览历史</h2>
-      {!extension ? <p className="search-empty">预览模式无法读取浏览历史</p> : searchedHistory !== query ? <p className="search-empty" role="status">正在搜索…</p> : historyError ? <p className="search-empty">{historyError}</p> : history.length ? history.map((item) => <button className="search-result" key={item.id} onClick={() => onOpenHistory(item.url!)}>
+      <h2><History size={14} aria-hidden="true" />{t("searchHistory")}</h2>
+      {!extension ? <p className="search-empty">{t("searchHistoryUnavailable")}</p> : searchedHistory !== query ? <p className="search-empty" role="status">{t("searchSearching")}</p> : historyError ? <p className="search-empty">{historyError}</p> : history.length ? history.map((item) => <button className="search-result" key={item.id} onClick={() => onOpenHistory(item.url!)}>
         <span className="search-result-text"><span>{item.title || item.url}</span><small>{searchSite(item.url)}</small></span>
-      </button>) : <p className="search-empty">无匹配记录</p>}
+      </button>) : <p className="search-empty">{t("searchNoMatchingHistory")}</p>}
       </div>
-    </div> : <p className="search-empty search-hint">输入名称或网址，搜索工作区页面和浏览历史</p>}
+    </div> : <p className="search-empty search-hint">{t("searchHint")}</p>}
   </section>;
 }
 export default function App() {
   const [view, setView] = useState<View>();
+  const lang = resolveLanguage(view?.config.settings.language);
+  const t = useCallback((key: TranslationKey, params?: Record<string, string | number>) => translate(lang, key, params), [lang]);
   const [showApps, setShowApps] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [grouped, setGrouped] = useState(() => localStorage.getItem("workspace-view") === "grouped");
@@ -465,6 +476,7 @@ export default function App() {
     };
   }, []);
   const [error, setError] = useState("");
+  const [recreateWorkspaceId, setRecreateWorkspaceId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [editor, setEditorState] = useState<Editor>();
   const [apps, setApps] = useState<AppInfo[]>([]);
@@ -528,6 +540,7 @@ export default function App() {
   async function act(action: Action, close = false) {
     setBusy(true);
     setError("");
+    setRecreateWorkspaceId(undefined);
     try {
       const next = await send<View>(action);
       if (action.type !== "NATIVE") setView(next);
@@ -535,7 +548,12 @@ export default function App() {
       return true;
     } catch (e) {
       const text = (e as Error).message;
-      setError(text);
+      const targetId = action.type === "SHORTCUT_OPEN"
+        ? view?.config.shortcuts.find((item) => item.id === action.id)?.workspaceId
+        : action.type === "WORKSPACE_RESUME" || action.type === "WORKSPACE_RESTORE" ? action.id : undefined;
+      const canRecreate = (e as Error & { code?: string }).code === "GROUP_RESTORE_REQUIRED" && targetId;
+      setRecreateWorkspaceId(canRecreate || undefined);
+      setError(canRecreate ? t("groupRestoreUnavailable") : text);
       setFormError(text);
       return false;
     } finally {
@@ -587,8 +605,8 @@ export default function App() {
   if (!view)
     return (
       <div className="boot" role="status">
-        {error || "加载中…"}
-        {error && <button onClick={() => void refresh()}>重试</button>}
+        {error || t("loading")}
+        {error && <button onClick={() => void refresh()}>{t("retry")}</button>}
       </div>
     );
   const workspace = view.config.workspaces.find((w) => w.id === view.activeId)!;
@@ -602,14 +620,21 @@ export default function App() {
                   setEditor({ kind: "workspace", id: workspace.id })
                 }
               >
-                编辑工作区
+                {t("editWorkspace")}
               </button>
               <button
                 onClick={() =>
                   void act({ type: "WORKSPACE_RESTORE", id: workspace.id })
                 }
               >
-                打开所有固定页面
+                {t("openAllShortcuts")}
+              </button>
+              <button
+                disabled={busy || !view.tabs.some((tab) => tab.workspaceId === workspace.id)}
+                title={t("closeGroupTitle")}
+                onClick={() => void act({ type: "WORKSPACE_CLOSE", id: workspace.id })}
+              >
+                {t("closeGroup")}
               </button>
               <button
                 onClick={() => {
@@ -621,7 +646,7 @@ export default function App() {
                   }
                 }}
               >
-                {grouped ? "上移" : "向前移动"}
+                {grouped ? t("moveUp") : t("moveForward")}
               </button>
               <button
                 onClick={() => {
@@ -633,41 +658,43 @@ export default function App() {
                   }
                 }}
               >
-                {grouped ? "下移" : "向后移动"}
+                {grouped ? t("moveDown") : t("moveBackward")}
               </button>
               <button
                 className="danger"
                 disabled={view.config.workspaces.length === 1}
                 onClick={() => setEditor({ kind: "delete", id: workspace.id })}
               >
-                删除工作区
+                {t("deleteWorkspace")}
               </button>
             </>
   );
   const workspaceMenu = (workspace: Workspace) => (
     <details className="menu">
-      <summary aria-label="工作区操作" title="工作区操作"><Icon name="more" /></summary>
+      <summary aria-label={t("workspaceActions")} title={t("workspaceActions")}><Icon name="more" /></summary>
       <div className="menu-content">{workspaceMenuItems(workspace)}</div>
     </details>
   );
   const renderWorkspace = (workspace: Workspace, heading = true) => {
     const tabs = view.tabs.filter((t) => t.workspaceId === workspace.id);
     const shortcuts = view.config.shortcuts.filter((s) => s.workspaceId === workspace.id);
+    const savedTabs = view.savedTabs.filter((tab) => tab.workspaceId === workspace.id);
     return <>
         {heading && <div className="section-heading">
           <h1>{workspace.name}</h1>
+          {!tabs.length && <small className="workspace-closed">{t("workspaceNotOpen")}</small>}
           {workspaceMenu(workspace)}
         </div>
         }
-        <section aria-label="标签页" className="tabs">
+        <section aria-label={t("tabsSection")} className="tabs">
           <ul>
-            {pageRows(tabs, shortcuts).map(({ tab: t, shortcut: pinned }) => (
+            {pageRows(tabs, shortcuts, savedTabs).map(({ tab: tabItem, shortcut: pinned, savedTab }) => (
               <li
-                className={`row ${t?.active ? "active" : ""}${pinned && shortcutDrop?.id === pinned.id ? (shortcutDrop.after ? " shortcut-drop-after" : " shortcut-drop-before") : ""}`}
-                key={pinned ? `pinned:${pinned.id}` : `tab:${t!.id}`}
-                draggable={Boolean(t || pinned)}
+                className={`row ${tabItem?.active ? "active" : ""}${pinned && shortcutDrop?.id === pinned.id ? (shortcutDrop.after ? " shortcut-drop-after" : " shortcut-drop-before") : ""}`}
+                key={pinned ? `pinned:${pinned.id}` : savedTab ? `saved:${savedTab.id}` : `tab:${tabItem!.id}`}
+                draggable={Boolean(tabItem || pinned)}
                 onDragStart={(e) => {
-                  if (t) e.dataTransfer.setData("tab", String(t.id));
+                  if (tabItem) e.dataTransfer.setData("tab", String(tabItem.id));
                   if (pinned) {
                     e.dataTransfer.setData("shortcut", pinned.id);
                     setDraggingShortcut({ id: pinned.id, workspaceId: workspace.id });
@@ -697,48 +724,49 @@ export default function App() {
                     return;
                   }
                   const source = Number(e.dataTransfer.getData("tab"));
-                  if (t && source && source !== t.id && e.dataTransfer.getData("sourceWorkspace") === workspace.id) {
+                  if (tabItem && source && source !== tabItem.id && e.dataTransfer.getData("sourceWorkspace") === workspace.id) {
                     e.stopPropagation();
                     void act({
                       type: "TAB_MOVE",
                       tabId: source,
-                      index: view.tabs.findIndex((tab) => tab.id === t.id),
+                      index: view.tabs.findIndex((tab) => tab.id === tabItem.id),
                     });
                   }
                 }}
               >
                 <button
                   className="row-main"
-                  title={pinned?.url || t?.url}
+                  title={savedTabs.length ? t("restoreSavedTabsTip", { count: savedTabs.length, url: pinned?.url || tabItem?.url || savedTab?.url || "" }) : pinned?.url || tabItem?.url}
                   onClick={() => {
-                    if (t) void act({ type: "TAB_FOCUS", tabId: t.id });
+                    if (savedTabs.length) void act({ type: "WORKSPACE_RESUME", id: workspace.id, savedTabId: savedTab?.id });
+                    else if (tabItem) void act({ type: "TAB_FOCUS", tabId: tabItem.id });
                     else if (pinned) void act({ type: "SHORTCUT_OPEN", id: pinned.id });
                   }}
                 >
-                  <span className={`row-icon${pinned && !t ? " is-closed" : ""}`}>
+                  <span className={`row-icon${!tabItem ? " is-closed" : ""}`}>
                   <TabIcon
-                    key={`${t?.id ?? "closed"}:${iconRevisions[pinned?.url || t?.url || ""] || 0}`}
-                    src={t?.favicon}
-                    pageUrl={pinned?.url}
+                    key={`${tabItem?.id ?? "closed"}:${iconRevisions[pinned?.url || tabItem?.url || ""] || 0}`}
+                    src={tabItem?.favicon || savedTab?.favicon}
+                    pageUrl={pinned?.url || savedTab?.url}
                     fallbackSrc={pinned && view.iconSources[`page:${pinned.id}`]?.pageUrl === pinned.url
                       ? view.iconSources[`page:${pinned.id}`].iconUrl : undefined}
                     revision={iconRevisions[pinned?.url || ""]}
                   />
                   </span>
-                  <span>{pinned?.name || t?.title}</span>
-                  {t?.loading && (
+                  <span>{pinned?.name || tabItem?.title || savedTab?.title}</span>
+                  {tabItem?.loading && (
                     <span
                       className="loading-dot"
                       role="img"
-                      aria-label="加载中"
+                      aria-label={t("loading")}
                     />
                   )}
                 </button>
                 <div className="row-tools">
-                  {pinned && <Tool className="row-edit" label={`编辑 ${pinned.name}`} icon="edit" onClick={() => setEditor({ kind: "shortcut", workspaceId: workspace.id, item: pinned })} />}
-                  {t && <>
+                  {pinned && <Tool className="row-edit" label={t("editShortcut", { name: pinned.name })} icon="edit" onClick={() => setEditor({ kind: "shortcut", workspaceId: workspace.id, item: pinned })} />}
+                  {tabItem && <>
                   <details className="menu">
-                    <summary title="移动标签" aria-label="移动标签">
+                    <summary title={t("moveTab")} aria-label={t("moveTab")}>
                       <Icon name="more" />
                     </summary>
                     <div className="menu-content">
@@ -752,42 +780,43 @@ export default function App() {
                                 type: "TAB_MOVE_WORKSPACE",
                                 workspaceId: w.id,
                                 sourceWorkspaceId: workspace.id,
-                                tabId: t.id,
+                                tabId: tabItem.id,
                               })
                             }
                           >
-                            移动到 <span className="workspace-chip" data-color={w.color}>{w.name}</span>
+                            {t("moveToWorkspace")} <span className="workspace-chip" data-color={w.color}>{w.name}</span>
                           </button>
                         ))}
                       <button
                         onClick={() =>
                           void act({
                             type: "TAB_REMOVE",
-                            tabId: t.id,
+                            tabId: tabItem.id,
                             close: false,
                           })
                         }
                       >
-                        移出工作区
+                        {t("removeFromWorkspace")}
                       </button>
                     </div>
                   </details>
                   </>}
                   <Tool
                     className={`pin-tool ${pinned ? "is-pinned" : ""}`}
-                    label={pinned ? `取消固定 ${pinned.name}` : `固定 ${t?.title}`}
+                    label={pinned ? t("unpinTab", { title: pinned.name }) : t("pinTab", { title: tabItem?.title || savedTab?.title || "" })}
                     icon="pin"
                     onClick={() => {
                       if (pinned) void act({ type: "SHORTCUT_REMOVE", id: pinned.id });
-                      else if (t) void act({ type: "SHORTCUT_SAVE", workspaceId: workspace.id, name: t.title, url: t.url });
+                      else if (tabItem) void act({ type: "SHORTCUT_SAVE", workspaceId: workspace.id, name: tabItem.title, url: tabItem.url });
+                      else if (savedTab) void act({ type: "SHORTCUT_SAVE", workspaceId: workspace.id, name: savedTab.title, url: savedTab.url });
                     }}
                   />
-                  {t && <Tool
+                  {tabItem && <Tool
                     className="row-close"
-                    label={`关闭 ${t.title}`}
+                    label={t("closeTab", { title: tabItem.title })}
                     icon="close"
                     onClick={() =>
-                      void act({ type: "TAB_REMOVE", tabId: t.id, close: true })
+                      void act({ type: "TAB_REMOVE", tabId: tabItem.id, close: true })
                     }
                   />}
                 </div>
@@ -799,13 +828,13 @@ export default function App() {
               aria-expanded={addMenuOpen === workspace.id}
               aria-controls={`add-page-menu-${workspace.id}`}
               onClick={() => setAddMenuOpen((open) => open === workspace.id ? undefined : workspace.id)}>
-              <Icon name="plus" size={14} /><span>添加页面</span>
+              <Icon name="plus" size={14} /><span>{t("addPage")}</span>
             </button>
             {addMenuOpen === workspace.id && (
               <div className="add-menu-content" id={`add-page-menu-${workspace.id}`}>
-                <button onClick={() => { setAddMenuOpen(undefined); void act({ type: "TAB_CREATE_BLANK", workspaceId: workspace.id }); }}>添加空白页</button>
-                <button onClick={() => { setAddMenuOpen(undefined); void act({ type: "TAB_ADD", workspaceId: workspace.id }); }}>添加当前标签</button>
-                <button onClick={() => { setAddMenuOpen(undefined); setEditor({ kind: "shortcut", workspaceId: workspace.id }); }}>添加网址</button>
+                <button onClick={() => { setAddMenuOpen(undefined); void act({ type: "TAB_CREATE_BLANK", workspaceId: workspace.id }); }}>{t("addBlankTab")}</button>
+                <button onClick={() => { setAddMenuOpen(undefined); void act({ type: "TAB_ADD", workspaceId: workspace.id }); }}>{t("addCurrentTab")}</button>
+                <button onClick={() => { setAddMenuOpen(undefined); setEditor({ kind: "shortcut", workspaceId: workspace.id }); }}>{t("addUrl")}</button>
                 {view.tabs.filter((t) => t.groupId === -1 && !t.pinned && !t.appId).map((t) => (
                   <button title={t.url} key={t.id} onClick={() => {
                     setAddMenuOpen(undefined);
@@ -820,9 +849,9 @@ export default function App() {
   };
   const renderApps = (heading = true) => (<section className="local-apps">
           {heading && <div className="section-heading">
-            <h2>本地应用</h2>
+            <h2>{t("localApps")}</h2>
             <Tool
-              label="添加本地应用"
+              label={t("addLocalApp")}
               icon="plus"
               onClick={() => {
                 void loadApps();
@@ -830,7 +859,7 @@ export default function App() {
               }}
             />
           </div>}
-          {apps.length === 0 && !hostError && <p className="muted">暂无本地应用，点击右上角添加。</p>}
+          {apps.length === 0 && !hostError && <p className="muted">{t("noLocalApps")}</p>}
           {hostRecovery}
           {apps.map((app) => {
             const tab = view.tabs.find((item) => item.appId === app.appId);
@@ -838,7 +867,7 @@ export default function App() {
               <button
                 className="row-main"
                 title={
-                  app.error || `${statusNames[starting.includes(app.appId) ? "starting" : app.status]}${app.previewUrl ? ` · ${app.previewUrl}` : " · 启动后识别地址"}`
+                  app.error || `${t(statusKeyMap[starting.includes(app.appId) ? "starting" : app.status] || "status_stopped")}${app.previewUrl ? ` · ${app.previewUrl}` : ` · ${t("appRecognizeUrlAfterStart")}`}`
                 }
                 disabled={starting.includes(app.appId)}
                 onClick={() => {
@@ -860,11 +889,11 @@ export default function App() {
               </button>
               <div className="row-tools">
                 {tab && (
-                  <Tool label={`关闭 ${app.displayName} 的页面`} icon="close" onClick={() => void act({ type: "TAB_REMOVE", tabId: tab.id, close: true })} />
+                  <Tool label={t("closeAppTab", { name: app.displayName })} icon="close" onClick={() => void act({ type: "TAB_REMOVE", tabId: tab.id, close: true })} />
                 )}
                 {app.managedByHost && (
                   <Tool
-                    label="停止"
+                    label={t("stop")}
                     icon="stop"
                     onClick={() => void appAction(app, "APP_STOP")}
                     disabled={starting.includes(app.appId)}
@@ -872,8 +901,8 @@ export default function App() {
                 )}
                 <details className="menu">
                   <summary
-                    aria-label={`${app.displayName} 操作`}
-                    title="应用操作"
+                    aria-label={t("appSpecificActions", { name: app.displayName })}
+                    title={t("appActions")}
                   >
                     <Icon name="more" />
                   </summary>
@@ -889,7 +918,7 @@ export default function App() {
                           .catch((e) => setError(e.message));
                       }}
                     >
-                      编辑
+                      {t("edit")}
                     </button>
                     <button
                       onClick={() => {
@@ -908,7 +937,7 @@ export default function App() {
                           .catch((e) => setError(e.message));
                       }}
                     >
-                      日志
+                      {t("logs")}
                     </button>
                     <button
                       onClick={() =>
@@ -917,7 +946,7 @@ export default function App() {
                         )
                       }
                     >
-                      重新启动
+                      {t("restart")}
                     </button>
                   </div>
                 </details>
@@ -933,13 +962,13 @@ export default function App() {
   const hostRecovery = hostError && (
     <div className="error" role="alert">
       <p>{hostError}</p>
-      <button onClick={() => void loadApps()}>重新连接</button>
+      <button onClick={() => void loadApps()}>{t("reconnect")}</button>
       <details>
-        <summary>安装本地组件</summary>
-        <code className="install-command">{String.raw`powershell -ExecutionPolicy Bypass -File "D:\Project\workspace-extension\installers\windows\install.ps1" -ExtensionId ${extension ? chrome.runtime.id : "扩展ID"}`}</code>
+        <summary>{t("installLocalHost")}</summary>
+        <code className="install-command">{String.raw`powershell -ExecutionPolicy Bypass -File "D:\Project\workspace-extension\installers\windows\install.ps1" -ExtensionId ${extension ? chrome.runtime.id : "<ExtensionId>"}`}</code>
         <button onClick={() => void navigator.clipboard.writeText(
           String.raw`powershell -ExecutionPolicy Bypass -File "D:\Project\workspace-extension\installers\windows\install.ps1" -ExtensionId ${extension ? chrome.runtime.id : ""}`,
-        )}>复制安装命令</button>
+        )}>{t("copyInstallCommand")}</button>
       </details>
     </div>
   );
@@ -956,7 +985,8 @@ export default function App() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
-    <div className="panel" data-active-color={workspace?.color || "blue"} data-apps-view={grouped ? view.tabs.some((tab) => tab.active && Boolean(tab.appId)) : showApps}>
+    <I18nProvider languageSetting={view.config.settings.language}>
+      <div className="panel" data-active-color={workspace?.color || "blue"} data-apps-view={grouped ? view.tabs.some((tab) => tab.active && Boolean(tab.appId)) : showApps}>
       {workspaceContextMenu && (() => {
         const target = view.config.workspaces.find((item) => item.id === workspaceContextMenu.id);
         return target && <div ref={contextMenuRef} className="menu-content workspace-context-menu"
@@ -964,7 +994,7 @@ export default function App() {
           {workspaceMenuItems(target)}
         </div>;
       })()}
-      {!grouped && <nav className="workspace-switcher" aria-label="工作区" ref={workspaceNavRef}>
+      {!grouped && <nav className="workspace-switcher" aria-label={t("workspaces")} ref={workspaceNavRef}>
         <svg className="workspace-outline" aria-hidden="true"><path d={workspaceOutline} /></svg>
         <div className={`workspace-list-wrap${workspaceOverflow.left ? " overflow-left" : ""}${workspaceOverflow.right ? " overflow-right" : ""}`}>
         <div className="workspace-list" ref={workspaceListRef} onScroll={updateWorkspaceOverflow}>
@@ -1012,8 +1042,8 @@ export default function App() {
         <button
           className="add-ws-btn"
           type="button"
-          title="新建工作区"
-          aria-label="新建工作区"
+          title={t("newWorkspace")}
+          aria-label={t("newWorkspace")}
           onClick={() => setEditor({ kind: "workspace" })}
         >
           <Icon name="plus" size={17} strokeWidth={2.4} />
@@ -1025,7 +1055,7 @@ export default function App() {
           onClick={() => { setShowApps(true); void loadApps(); }}
         >
           <Icon name="grid" size={13} />
-          <span>本地应用</span>
+          <span>{t("localApps")}</span>
         </button>
       </nav>}
       <main>
@@ -1034,9 +1064,9 @@ export default function App() {
             <div className="group-heading">
               <button className="group-toggle" aria-expanded={!appsCollapsed} onClick={() => setAppsCollapsed((value) => !value)}>
                 {appsCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-                <span className="workspace-tag"><LayoutGrid size={14} /><span>本地应用</span></span>
+                <span className="workspace-tag"><LayoutGrid size={14} /><span>{t("localApps")}</span></span>
               </button>
-              <Tool label="添加本地应用" icon="plus" onClick={() => { void loadApps(); setEditor({ kind: "app" }); }} />
+              <Tool label={t("addLocalApp")} icon="plus" onClick={() => { void loadApps(); setEditor({ kind: "app" }); }} />
             </div>
             {!appsCollapsed && <div className="group-content">{renderApps(false)}</div>}
           </section>
@@ -1071,13 +1101,14 @@ export default function App() {
                 <button className="group-toggle" aria-expanded={isOpen} onClick={() => setCollapsed((items) => isOpen ? [...items, item.id] : items.filter((id) => id !== item.id))}>
                   {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                   <span className="workspace-tag"><span>{item.name}</span></span>
+                  {!view.tabs.some((tab) => tab.workspaceId === item.id) && <small className="workspace-closed">{t("workspaceNotOpen")}</small>}
                 </button>
                 {workspaceMenu(item)}
               </div>
               {isOpen && <div className="group-content">{renderWorkspace(item, false)}</div>}
             </section>;
           })}
-          <button className="add-row new-workspace" onClick={() => setEditor({ kind: "workspace" })}><Plus size={14} /><span>新建工作区</span></button>
+          <button className="add-row new-workspace" onClick={() => setEditor({ kind: "workspace" })}><Plus size={14} /><span>{t("newWorkspace")}</span></button>
         </div> : <>
           {!showApps && renderWorkspace(workspace)}
           {showApps && renderApps()}
@@ -1088,14 +1119,23 @@ export default function App() {
         {error && !editor && (
           <div className="error" role="alert">
             <span>{error}</span>
-            <Tool label="关闭错误" icon="close" onClick={() => setError("")} />
+            {recreateWorkspaceId && !view.tabs.some((tab) => tab.workspaceId === recreateWorkspaceId) && (() => {
+              const target = view.config.workspaces.find((item) => item.id === recreateWorkspaceId);
+              return target && <button disabled={busy} onClick={() => {
+                if (confirm(t("restoreNewGroupConfirm", { name: target.name })))
+                  void act({ type: "WORKSPACE_RECREATE", id: target.id });
+              }}>{t("recreateGroup", { name: target.name })}</button>;
+            })()}
+            <Tool label={t("closeError")} icon="close" onClick={() => setError("")} />
           </div>
         )}
       </main>
       <footer className="panel-footer">
-        {searchQuery.trim() && <SearchPanel view={view} query={searchQuery} onOpenPage={(workspaceId, tabId, shortcutId) => {
+        {searchQuery.trim() && <SearchPanel view={view} query={searchQuery} onOpenPage={(workspaceId, tabId, shortcutId, savedTabId) => {
           void (async () => {
-            const opened = tabId !== undefined
+            const opened = view.savedTabs.some((tab) => tab.workspaceId === workspaceId)
+              ? await act({ type: "WORKSPACE_RESUME", id: workspaceId, savedTabId })
+              : tabId !== undefined
               ? await act({ type: "WORKSPACE_ACTIVATE", id: workspaceId }) && await act({ type: "TAB_FOCUS", tabId })
               : shortcutId ? await act({ type: "SHORTCUT_OPEN", id: shortcutId }) : false;
             if (opened) { setShowApps(false); setSearchQuery(""); }
@@ -1104,24 +1144,24 @@ export default function App() {
           if (!extension) return;
           void chrome.tabs.create({ windowId: view.windowId, url }).then(() => setSearchQuery("")).catch((e: Error) => setError(e.message));
         }} />}
-        {!extension && <span className="preview-badge">预览</span>}
+        {!extension && <span className="preview-badge">{t("previewBadge")}</span>}
         <button className="view-switch" onClick={() => setGrouped((value) => {
           localStorage.setItem("workspace-view", value ? "focus" : "grouped");
           return !value;
-        })} title={grouped ? "切换到标签视图" : "切换到列表视图"}>
+        })} title={grouped ? t("switchToGrouped") : t("switchToList")}>
           {grouped ? <AppWindow size={15} /> : <List size={15} />}
-          <span>{grouped ? "标签视图" : "列表视图"}</span>
+          <span>{grouped ? t("viewGrouped") : t("viewList")}</span>
         </button>
 
         <div className="search-input-row" onKeyDown={(event) => {
           if (event.key === "Escape") { event.stopPropagation(); setSearchQuery(""); }
         }}>
           <Search size={15} aria-hidden="true" />
-          <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="搜索页面和历史记录" aria-label="搜索页面和历史记录" />
-          {searchQuery && <Tool label="清除搜索" icon="close" onClick={() => setSearchQuery("")} />}
+          <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder={t("searchPlaceholder")} aria-label={t("searchPlaceholder")} />
+          {searchQuery && <Tool label={t("searchClear")} icon="close" onClick={() => setSearchQuery("")} />}
         </div>
         <Tool
-          label="设置"
+          label={t("settings")}
           icon="settings"
           onClick={() => setEditor({ kind: "settings" })}
         />
@@ -1131,19 +1171,19 @@ export default function App() {
           title={
             editor.kind === "workspace"
               ? editor.id
-                ? "编辑工作区"
-                : "新建工作区"
+                ? t("editWorkspace")
+                : t("newWorkspace")
               : editor.kind === "shortcut"
-                ? editor.item ? "编辑固定页面" : "添加固定页面"
+                ? editor.item ? t("editPinnedPage") : t("addPinnedPage")
                 : editor.kind === "delete"
-                  ? "删除工作区"
+                  ? t("deleteWorkspace")
                   : editor.kind === "settings"
-                    ? "设置"
+                    ? t("settings")
                     : editor.kind === "logs"
                         ? editor.name
                         : editor.config
-                          ? "编辑应用"
-                          : "添加应用"
+                          ? t("editApp")
+                          : t("addLocalApp")
           }
           close={close}
         >
@@ -1159,7 +1199,7 @@ export default function App() {
               }
             >
               <label>
-                名称
+                {t("name")}
                 <input
                   name="name"
                   autoFocus
@@ -1170,7 +1210,7 @@ export default function App() {
               </label>
               <ColorPicker initialColor={editor.id ? editorWorkspace.color : "blue"} />
               <button className="primary" disabled={busy}>
-                保存
+                {t("save")}
               </button>
             </form>
           )}
@@ -1187,7 +1227,7 @@ export default function App() {
               }
             >
               <label>
-                名称
+                {t("name")}
                 <input
                   name="name"
                   required
@@ -1196,7 +1236,7 @@ export default function App() {
                 />
               </label>
               <label>
-                地址
+                {t("url")}
                 <input
                   name="url"
                   type="url"
@@ -1205,7 +1245,7 @@ export default function App() {
                 />
               </label>
               <button className="primary" disabled={busy}>
-                保存
+                {t("save")}
               </button>
             </form>
           )}
@@ -1219,20 +1259,41 @@ export default function App() {
                 }))
               }
             >
-              <p>删除“{editorWorkspace.name}”？</p>
+              <p>{t("deleteWorkspaceConfirmTitle", { name: editorWorkspace.name })}</p>
+              <p>{t("deleteWorkspaceConfirmDesc")}</p>
               <label className="check">
                 <input type="checkbox" name="closeTabs" />
-                同时关闭关联标签
+                {t("closeAssociatedTabs")}
               </label>
               <button className="danger-button" disabled={busy}>
-                删除
+                {t("delete")}
               </button>
             </form>
           )}
           {editor.kind === "settings" && (
             <div className="settings">
               <div className="settings-section">
-              <h3>工作区</h3>
+                <h3>{t("language")}</h3>
+                <p>{t("languageDesc")}</p>
+                <select
+                  value={view.config.settings.language ?? "auto"}
+                  onChange={(e) =>
+                    void act({
+                      type: "SETTINGS",
+                      settings: {
+                        ...view.config.settings,
+                        language: e.target.value as Language,
+                      },
+                    })
+                  }
+                >
+                  <option value="auto">{t("languageAuto")}</option>
+                  <option value="zh">{t("languageZh")}</option>
+                  <option value="en">{t("languageEn")}</option>
+                </select>
+              </div>
+              <div className="settings-section">
+              <h3>{t("workspaceSettings")}</h3>
               <label className="check">
                 <input
                   type="checkbox"
@@ -1247,16 +1308,16 @@ export default function App() {
                     })
                   }
                 />
-                新标签自动加入当前工作区
+                {t("autoGroup")}
               </label>
               </div>
               <div className="settings-section">
-                <h3>配置备份</h3>
-                <p>导出或导入工作区与固定页面。</p>
+                <h3>{t("backupSettings")}</h3>
+                <p>{t("backupDesc")}</p>
               <div className="settings-actions">
-                <button onClick={download}>导出配置</button>
+                <button onClick={download}>{t("exportConfig")}</button>
                 <label className="file-button">
-                  <span>导入配置</span>
+                  <span>{t("importConfig")}</span>
                   <input
                     type="file"
                     accept=".json"
@@ -1265,9 +1326,9 @@ export default function App() {
                       if (!file) return;
                       try {
                         if (file.size > 1024 * 1024)
-                          throw new Error("文件过大");
+                          throw new Error(t("fileTooLarge"));
                         const config = JSON.parse(await file.text()) as Config;
-                        if (confirm("替换工作区配置？已有标签将保留。"))
+                        if (confirm(t("importConfirm")))
                           await act({ type: "IMPORT", config }, true);
                       } catch (e) {
                         setFormError((e as Error).message);
@@ -1278,8 +1339,8 @@ export default function App() {
               </div>
               </div>
               <div className="settings-section">
-              <h3>快捷键</h3>
-              <p>在浏览器中设置工作区切换快捷键。</p>
+              <h3>{t("shortcutsSettings")}</h3>
+              <p>{t("shortcutsDesc")}</p>
               <button
                 onClick={() => {
                   if (extension)
@@ -1288,13 +1349,13 @@ export default function App() {
                     });
                 }}
               >
-                设置快捷键
+                {t("configureShortcuts")}
               </button>
               </div>
             </div>
           )}
           {editor.kind === "logs" && (
-            <pre className="logs">{editor.text || "暂无日志"}</pre>
+            <pre className="logs">{editor.text || t("noLogs")}</pre>
           )}
           {editor.kind === "app" && (
             <>
@@ -1332,7 +1393,7 @@ export default function App() {
                     editor.config
                       ? async () => {
                           if (
-                            !confirm("删除此应用配置？正在运行的服务会保留。")
+                            !confirm(t("deleteAppConfirm"))
                           )
                             return;
                           try {
@@ -1368,7 +1429,8 @@ export default function App() {
           )}
         </Modal>
       )}
-    </div>
+      </div>
+    </I18nProvider>
   );
 }
 function AppEditor({
@@ -1382,6 +1444,7 @@ function AppEditor({
   save: (config: AppConfig) => Promise<void>;
   remove?: () => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [template, setTemplate] = useState("custom");
   const [directory, setDirectory] = useState(config?.workingDirectory || "");
   const [picking, setPicking] = useState(false);
@@ -1421,7 +1484,7 @@ function AppEditor({
             String(d.get("environment") || "{}"),
           ) as Record<string, string>;
         } catch {
-          setParseError("参数和环境变量需要有效的 JSON");
+          setParseError(t("appJsonError"));
           return;
         }
         setParseError("");
@@ -1441,12 +1504,12 @@ function AppEditor({
     >
       {!config && (
         <label>
-          项目类型
+          {t("appType")}
           <select
             value={template}
             onChange={(e) => setTemplate(e.target.value)}
           >
-            <option value="custom">自定义</option>
+            <option value="custom">{t("appTypeCustom")}</option>
             <option value="vite">Vite</option>
             <option value="next">Next.js</option>
             <option value="fastapi">FastAPI</option>
@@ -1454,11 +1517,11 @@ function AppEditor({
         </label>
       )}
       <label>
-        名称
+        {t("name")}
         <input name="name" required defaultValue={config?.displayName} />
       </label>
       <div className="directory-group">
-        <label htmlFor="app-directory">项目目录</label>
+        <label htmlFor="app-directory">{t("appDirectory")}</label>
         <div className="directory-field">
         <input id="app-directory" name="directory" required placeholder="D:\Projects\my-app" value={directory} onChange={(e) => setDirectory(e.target.value)} />
         <button type="button" disabled={picking} onClick={async () => {
@@ -1472,11 +1535,11 @@ function AppEditor({
           } finally {
             setPicking(false);
           }
-        }}>{picking ? "选择中…" : "浏览…"}</button>
+        }}>{picking ? t("browsing") : t("browse")}</button>
         </div>
       </div>
       <label>
-        启动程序
+        {t("appExecutable")}
         <input
           name="executable"
           required
@@ -1485,7 +1548,7 @@ function AppEditor({
         />
       </label>
       <label>
-        参数
+        {t("appArgs")}
         <textarea
           name="args"
           required
@@ -1498,19 +1561,19 @@ function AppEditor({
         />
       </label>
       <label>
-        访问地址（留空时启动后自动识别）
+        {t("appUrl")}
         <input
           name="url"
           type="url"
-          placeholder="自动识别，或手动输入本机地址"
+          placeholder={t("appUrlPlaceholder")}
           defaultValue={config?.previewUrl || selected?.url}
         />
       </label>
-      <p className="muted">同时运行的应用请使用不同的访问地址端口，并与启动参数保持一致。包含前后端的项目还需分别配置端口。</p>
+      <p className="muted">{t("appPortTip")}</p>
       <details>
-        <summary>启动选项</summary>
+        <summary>{t("appStartupOptions")}</summary>
         <label>
-          环境变量
+          {t("appEnv")}
           <textarea
             name="environment"
             rows={3}
@@ -1519,11 +1582,11 @@ function AppEditor({
           />
         </label>
         <label>
-          健康检查地址
+          {t("appHealthcheck")}
           <input name="health" type="url" defaultValue={config?.healthUrl} />
         </label>
         <label>
-          启动超时（秒）
+          {t("appTimeout")}
           <input
             name="timeout"
             type="number"
@@ -1541,11 +1604,11 @@ function AppEditor({
             disabled={busy}
             onClick={() => void remove()}
           >
-            删除应用
+            {t("deleteApp")}
           </button>
         )}
         <button className="primary" disabled={busy}>
-          保存
+          {t("save")}
         </button>
       </div>
       {parseError && (

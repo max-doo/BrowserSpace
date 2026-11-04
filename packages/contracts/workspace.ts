@@ -22,7 +22,11 @@ export type Shortcut = {
   name: string;
   url: string;
 };
-export type Settings = { autoGroup: boolean };
+export type Language = "auto" | "zh" | "en";
+export type Settings = {
+  autoGroup: boolean;
+  language?: Language;
+};
 export type Config = {
   version: 1;
   workspaces: Workspace[];
@@ -42,11 +46,21 @@ export type Tab = {
   groupId: number;
   appId?: string;
 };
+export type SavedTab = {
+  restoreAsNewGroup?: boolean;
+  id: string;
+  workspaceId: string;
+  title: string;
+  url: string;
+  favicon?: string;
+  active: boolean;
+};
 export type View = {
   config: Config;
   activeId: string;
   windowId: number;
   tabs: Tab[];
+  savedTabs: SavedTab[];
   iconSources: Record<string, { pageUrl: string; iconUrl: string; image?: string }>;
   unboundGroups: { id: number; title: string; color: Color; tabCount: number }[];
 };
@@ -73,6 +87,9 @@ export type AppInfo = {
 export type Action =
   | { type: "VIEW" }
   | { type: "WORKSPACE_SAVE"; id?: string; name: string; color: Color }
+  | { type: "WORKSPACE_CLOSE"; id: string }
+  | { type: "WORKSPACE_RECREATE"; id: string }
+  | { type: "WORKSPACE_RESUME"; id: string; savedTabId?: string }
   | { type: "WORKSPACE_REMOVE"; id: string; closeTabs: boolean }
   | { type: "WORKSPACE_ACTIVATE"; id: string }
   | { type: "WORKSPACE_REORDER"; ids: string[] }
@@ -204,6 +221,9 @@ export function validateConfig(value: unknown): Config {
     apps,
     settings: {
       autoGroup: c.settings?.autoGroup === true,
+      ...(c.settings?.language === "zh" || c.settings?.language === "en" || c.settings?.language === "auto"
+        ? { language: c.settings.language }
+        : {}),
     },
   };
 }
@@ -221,6 +241,9 @@ export function isAction(input: unknown): input is Action {
   const keys: Record<string, string[]> = {
     VIEW: [],
     WORKSPACE_SAVE: ["id", "name", "color"],
+    WORKSPACE_CLOSE: ["id"],
+    WORKSPACE_RECREATE: ["id"],
+    WORKSPACE_RESUME: ["id", "savedTabId"],
     WORKSPACE_REMOVE: ["id", "closeTabs"],
     WORKSPACE_ACTIVATE: ["id"],
     WORKSPACE_REORDER: ["ids"],
@@ -260,10 +283,14 @@ export function isAction(input: unknown): input is Action {
     case "WORKSPACE_REMOVE":
       return str("id") && typeof a.closeTabs === "boolean";
     case "WORKSPACE_ACTIVATE":
+    case "WORKSPACE_CLOSE":
+    case "WORKSPACE_RECREATE":
     case "SHORTCUT_REMOVE":
     case "SHORTCUT_OPEN":
     case "WORKSPACE_RESTORE":
       return str("id");
+    case "WORKSPACE_RESUME":
+      return str("id") && str("savedTabId", true);
     case "WORKSPACE_REORDER":
       return (
         Array.isArray(a.ids) &&
@@ -290,12 +317,15 @@ export function isAction(input: unknown): input is Action {
       return str("workspaceId") && str("id") && str("targetId") && typeof a.after === "boolean";
     case "SHORTCUT_SAVE":
       return str("id", true) && str("workspaceId") && str("name") && str("url");
-    case "SETTINGS":
+    case "SETTINGS": {
+      const s = a.settings as Settings | undefined;
       return Boolean(
-        a.settings &&
-        typeof a.settings === "object" &&
-        typeof (a.settings as Settings).autoGroup === "boolean",
+        s &&
+        typeof s === "object" &&
+        typeof s.autoGroup === "boolean" &&
+        (s.language === undefined || s.language === "auto" || s.language === "zh" || s.language === "en"),
       );
+    }
     case "IMPORT":
       try {
         validateConfig(a.config);

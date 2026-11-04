@@ -113,8 +113,11 @@ function fixture() {
       },
       remove: async (ids: number | number[]) => {
         const values = Array.isArray(ids) ? ids : [ids];
+        const affected = tabs.filter((tab) => values.includes(tab.id)).map((tab) => tab.groupId);
         for (let i = tabs.length - 1; i >= 0; i--)
           if (values.includes(tabs[i].id)) tabs.splice(i, 1);
+        for (let i = groups.length - 1; i >= 0; i--)
+          if (affected.includes(groups[i].id) && !tabs.some((tab) => tab.groupId === groups[i].id)) groups.splice(i, 1);
       },
       create: async (options: {
         windowId: number;
@@ -362,7 +365,7 @@ describe("工作区持久化和分组", () => {
   it("相同 URL 的未关联标签不会被擅自移动；本工作区已有实例可以复用", async () => {
     const f = fixture(),
       id = (await f.service.view(1)).activeId;
-    await f.service.open(1, id, "https://example.org/", "saved");
+    await f.service.open(1, id, "https://example.org/", "saved", true);
     expect(f.tabs.filter((t) => t.windowId === 1)).toHaveLength(2);
     expect(f.tabs[0].groupId).toBe(-1);
     await f.service.open(1, id, "https://example.org/", "saved");
@@ -378,7 +381,8 @@ describe("工作区持久化和分组", () => {
       .rejects.toThrow("已在当前工作区固定");
     view = await f.service.execute({ type: "TAB_REMOVE", tabId: 1, close: true }, 1);
     expect(view.config.shortcuts).toContainEqual(shortcut);
-    view = await f.service.execute({ type: "SHORTCUT_OPEN", id: shortcut.id }, 1);
+    await expect(f.service.execute({ type: "SHORTCUT_OPEN", id: shortcut.id }, 1)).rejects.toThrow("原浏览器分组未打开");
+    view = await f.service.execute({ type: "WORKSPACE_RECREATE", id: workspaceId }, 1);
     const reopened = view.tabs.find((t) => t.workspaceId === workspaceId && t.url === shortcut.url);
     expect(reopened).toBeDefined();
     view = await f.service.execute({ type: "SHORTCUT_REMOVE", id: shortcut.id }, 1);
@@ -489,6 +493,93 @@ describe("工作区持久化和分组", () => {
     expect((await f.service.view(1)).tabs[0].workspaceId).toBeUndefined();
   });
 });
+describe("关闭分组后的安全恢复", () => {
+  it.each([false, true])("侧栏点击恢复浏览器最近关闭的整组，重复点击不新增分组，闲置固定入口仅唤醒组：%s", async (clickIdle) => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture(), id = (await f.service.view(1)).activeId;
+      await f.service.add(1, id, 1);
+      const second = await f.api.tabs.create({ windowId: 1, url: "https://second.example/", active: false });
+      await f.service.add(1, id, second.id);
+      await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: id, name: "固定", url: "https://example.org/" }, 1);
+      const before = await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: id, name: "闲置", url: "https://idle.example/" }, 1);
+      const native = structuredClone(f.groups.find((group) => group.windowId === 1)!);
+      const closedTabs = structuredClone(f.tabs.filter((tab) => tab.groupId === native.id));
+      const closedAt = Date.now();
+      await f.api.tabs.remove(closedTabs.map((tab) => tab.id));
+      // 侧栏刷新可能先清理绑定，关闭事件仍须从快照记住原组。
+      await f.service.view(1);
+      await f.service.removeGroup(native as chrome.tabGroups.TabGroup, closedAt);
+      expect((await f.service.view(1)).savedTabs.map((tab) => ({ title: tab.title, url: tab.url })))
+        .toEqual(closedTabs.map((tab) => ({ title: tab.title, url: tab.url })));
+      const restore = vi.fn(async () => {
+        f.groups.push({ ...native, id: 42 });
+        f.tabs.push(...closedTabs.map((tab, i) => ({ ...tab, id: 100 + i, groupId: 42 })));
+        throw new Error("No active tab.");
+      });
+      Object.assign(f.api, { sessions: {
+        restore,
+        getRecentlyClosed: async () => closedTabs.map((tab) => ({ lastModified: Math.floor(closedAt / 1000), tab: { url: tab.url } })),
+      } });
+      const create = vi.spyOn(f.api.tabs, "create"), group = vi.spyOn(f.api.tabs, "group");
+      const action = { type: "SHORTCUT_OPEN" as const, id: before.config.shortcuts[clickIdle ? 1 : 0].id };
+      const pending = f.service.execute(action, 1);
+      await vi.advanceTimersByTimeAsync(3500);
+      const restored = await pending;
+      expect(restored.tabs.filter((tab) => tab.workspaceId === id).map((tab) => tab.url)).toEqual(closedTabs.map((tab) => tab.url));
+      expect(restored.config.shortcuts).toHaveLength(2);
+      if (!clickIdle) await f.service.execute(action, 1);
+      expect(restore).toHaveBeenCalledExactlyOnceWith();
+      expect(create).not.toHaveBeenCalled();
+      expect(group.mock.calls.every(([options]) => options.groupId === 42)).toBe(true);
+      expect(f.groups.filter((item) => item.windowId === 1)).toHaveLength(1);
+      expect((await f.service.session()).bindings).toContainEqual({ workspaceId: id, windowId: 1, groupId: 42 });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("浏览器关闭原组后反复点击不创建分组，手动重新打开后复用原组", async () => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    const config = (await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: id, name: "固定", url: "https://example.org/" }, 1)).config;
+    await f.api.tabs.remove(1);
+    const create = vi.spyOn(f.api.tabs, "create"), group = vi.spyOn(f.api.tabs, "group");
+    for (let i = 0; i < 3; i++)
+      await expect(f.service.execute({ type: "SHORTCUT_OPEN", id: config.shortcuts[0].id }, 1)).rejects.toThrow("原浏览器分组未打开");
+    await expect(f.service.execute({ type: "WORKSPACE_RESTORE", id }, 1)).rejects.toThrow("原浏览器分组未打开");
+    expect(create).not.toHaveBeenCalled();
+    expect(group).not.toHaveBeenCalled();
+    const nativeTab = await f.api.tabs.create({ windowId: 1, url: "https://example.org/", active: false });
+    const nativeGroup = await f.api.tabs.group({ tabIds: nativeTab.id });
+    await f.api.tabGroups.update(nativeGroup, { title: config.workspaces[0].name, color: config.workspaces[0].color });
+    const restored = await f.service.execute({ type: "SHORTCUT_OPEN", id: config.shortcuts[0].id }, 1);
+    expect(restored.tabs.filter((tab) => tab.workspaceId === id).map((tab) => tab.groupId)).toEqual([nativeGroup]);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(f.groups.filter((item) => item.windowId === 1)).toHaveLength(1);
+  });
+
+  it("侧栏关闭后点击未固定页面恢复全部页面，重复操作不增组或打开闲置固定页", async () => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: id, name: "闲置", url: "https://idle.example/" }, 1);
+    for (let i = 0; i < 22; i++) {
+      const tab = await f.api.tabs.create({ windowId: 1, url: "https://duplicate.example/", active: false });
+      await f.service.add(1, id, tab.id);
+    }
+    const closed = await f.service.execute({ type: "WORKSPACE_CLOSE", id }, 1);
+    expect(closed.savedTabs).toHaveLength(23);
+    expect(await f.service.savedTabs()).toEqual(closed.savedTabs);
+    // 浏览器重启后运行时元数据消失，侧栏归档仍能通过页面点击恢复。
+    f.session.runtime = undefined;
+    const restored = await f.service.execute({ type: "WORKSPACE_RESUME", id, savedTabId: closed.savedTabs[1].id }, 1);
+    expect(restored.tabs).toHaveLength(23);
+    expect(restored.tabs.some((tab) => tab.url === "https://idle.example/")).toBe(false);
+    expect(restored.savedTabs).toEqual([]);
+    const repeated = await f.service.execute({ type: "WORKSPACE_RECREATE", id }, 1);
+    expect(repeated.tabs.map((tab) => tab.id)).toEqual(restored.tabs.map((tab) => tab.id));
+    expect(f.groups.filter((item) => item.windowId === 1)).toHaveLength(1);
+  });
+});
+
 describe("配置与消息边界", () => {
   it("拒绝脚本地址、嵌入凭证、未知动作和额外命令字段", () => {
     for (const url of [
@@ -664,7 +755,7 @@ describe("浏览器分组双向同步", () => {
     });
     expect(f.groups.find((g) => g.id === 20)?.title).toBe("Other");
   });
-  it("浏览器激活标签同步选中项；删除分组同步删除工作区及其入口", async () => {
+  it("浏览器激活标签同步选中项；移除分组保留工作区及其入口", async () => {
     const f = fixture(),
       first = (await f.service.view(1)).activeId;
     await f.service.add(1, first, 1);
@@ -696,15 +787,15 @@ describe("浏览器分组双向同步", () => {
     expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(true);
     const view = await f.service.view(1);
     expect(view.tabs[0].workspaceId).toBeUndefined();
-    expect(view.config.workspaces.some((w) => w.id === first)).toBe(false);
-    expect(view.config.shortcuts).toHaveLength(0);
-    expect(view.config.apps).toHaveLength(0);
+    expect(view.config.workspaces.some((w) => w.id === first)).toBe(true);
+    expect(view.config.shortcuts).toHaveLength(1);
+    expect(view.config.apps).toHaveLength(1);
     expect(view.activeId).toBe(view.config.workspaces[0].id);
     expect(f.local.groupSnapshots).not.toEqual(expect.arrayContaining([expect.objectContaining({ workspaceId: first })]));
     expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(false);
-    expect((await f.service.config()).workspaces).toHaveLength(1);
+    expect((await f.service.config()).workspaces).toHaveLength(2);
   });
-  it("删除最后一个分组时移除旧工作区，并保留新的空白工作区", async () => {
+  it("关闭最后一个标签后保留原工作区", async () => {
     const f = fixture(), id = (await f.service.view(1)).activeId;
     await f.service.add(1, id, 1);
     const group = f.groups.find((g) => g.id === 10)!;
@@ -714,7 +805,7 @@ describe("浏览器分组双向同步", () => {
     const view = await f.service.execute({ type: "VIEW" }, 1);
     expect(view.config.workspaces).toHaveLength(1);
     expect(view.config.workspaces[0]).toMatchObject({ name: "工作区", color: "blue" });
-    expect(view.activeId).not.toBe(id);
+    expect(view.activeId).toBe(id);
   });
   it("同一工作区在其他窗口仍有分组时保留工作区和固定入口", async () => {
     const f = fixture(), id = (await f.service.view(1)).activeId;
@@ -724,7 +815,7 @@ describe("浏览器分组双向同步", () => {
     const group = f.groups.find((g) => g.id === 10)!;
     f.groups.splice(f.groups.indexOf(group), 1);
     f.tabs[0].groupId = -1;
-    expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(false);
+    expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(true);
     const view = await f.service.view(2);
     expect(view.config.workspaces[0].id).toBe(id);
     expect(view.config.shortcuts).toHaveLength(1);
@@ -758,8 +849,8 @@ describe("浏览器分组双向同步", () => {
       f.tabs[0].groupId = -1;
       delete f.session.runtime;
       if (restarted) await f.service.invalidateGroupIds();
-      expect(await f.service.removeGroup(group as chrome.tabGroups.TabGroup)).toBe(!restarted);
-      expect((await f.service.config()).workspaces.some((w) => w.id === id)).toBe(restarted);
+      await f.service.removeGroup(group as chrome.tabGroups.TabGroup);
+      expect((await f.service.config()).workspaces.some((w) => w.id === id)).toBe(true);
     }
   });
   it("跨分组激活时同步工作区，并忽略过期事件和未分组标签", async () => {

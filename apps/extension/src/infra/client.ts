@@ -70,6 +70,7 @@ export async function send<T = View>(action: Action): Promise<T> {
           : preview.workspaces[0].id,
       windowId: 1,
       tabs: [],
+      savedTabs: [],
       iconSources: {},
       unboundGroups: [],
     } as T;
@@ -80,6 +81,6 @@ export async function send<T = View>(action: Action): Promise<T> {
   }
   const response = await chrome.runtime.sendMessage({ action, windowId });
   if (!response?.ok)
-    throw new Error(response?.error?.message || "后台未响应，请重新打开侧栏");
+    throw Object.assign(new Error(response?.error?.message || "后台未响应，请重新打开侧栏"), { code: response?.error?.code });
   return response.data as T;
 }

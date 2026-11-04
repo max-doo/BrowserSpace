@@ -1,29 +1,34 @@
 import {
   type Action,
   type Config,
+  type SavedTab,
   type View,
   validUrl,
   validateConfig,
 } from "../../../../packages/contracts/workspace";
+import { resolveLanguage } from "../i18n";
+import { restoreNativeGroup, NativeGroupUnavailableError, type ClosedNativeGroup } from "./native-group-restore";
 
 type Session = {
   bindings: { workspaceId: string; windowId: number; groupId: number }[];
   active: Record<string, string>;
   recent: Record<string, number>;
   opened: Record<string, number>;
+  closedGroups: Record<string, ClosedNativeGroup>;
 };
 type GroupSnapshot = {
   workspaceId: string;
   groupId: number;
   windowId: number;
   idsValid: boolean;
-  tabs: { id: number; url: string }[];
+  tabs: { id: number; url: string; title?: string; favicon?: string; active?: boolean }[];
 };
 const initialSession = (): Session => ({
   bindings: [],
   active: {},
   recent: {},
   opened: {},
+  closedGroups: {},
 });
 export class WorkspaceService {
   constructor(private api: typeof chrome) {}
@@ -31,7 +36,7 @@ export class WorkspaceService {
     const snapshots = ((await this.api.storage.local.get("groupSnapshots")).groupSnapshots || []) as GroupSnapshot[];
     await this.api.storage.local.set({ groupSnapshots: snapshots.map((s) => ({ ...s, idsValid: false })) });
   }
-  async removeGroup(group: chrome.tabGroups.TabGroup) {
+  async removeGroup(group: chrome.tabGroups.TabGroup, closedAt = Date.now()) {
     // 关闭整个窗口时保留配置，供下次打开浏览器恢复。
     let window: chrome.windows.Window;
     try {
@@ -40,36 +45,39 @@ export class WorkspaceService {
       return false;
     }
     if (window.type !== "normal" || window.incognito) return false;
-    const config = await this.config(), session = await this.session();
+    const session = await this.session();
     const snapshots = ((await this.api.storage.local.get("groupSnapshots")).groupSnapshots || []) as GroupSnapshot[];
     const groups = await this.api.tabGroups.query({});
-    // 跨窗口移动也会触发 onRemoved；仍存在的组不应删除工作区。
+    // 跨窗口移动也会触发 onRemoved；仍存在的组保留关联。
     if (groups.some((g) => g.id === group.id)) return false;
-    // VIEW 或其他组事件可能已经清理 session 绑定，使用本会话快照补足归属。
-    const workspaceId = session.bindings.find((b) => b.groupId === group.id)?.workspaceId ||
-      snapshots.find((s) => s.idsValid && s.groupId === group.id && s.windowId === group.windowId)?.workspaceId;
-    if (!workspaceId || !config.workspaces.some((w) => w.id === workspaceId)) return false;
+    // 标签组是运行状态；关闭最后一页或取消分组都不删除持久化的工作区。
+    // 即使 VIEW 已先清理绑定，也要移除快照，避免认领以后复用该 ID 的组。
+    const modified = session.bindings.some((b) => b.groupId === group.id) ||
+      snapshots.some((s) => s.groupId === group.id);
+    const snapshot = snapshots.find((s) => s.idsValid && s.groupId === group.id && s.windowId === group.windowId);
+    if (snapshot) {
+      const key = `${group.windowId}:${snapshot.workspaceId}`;
+      const remaining = await this.api.tabs.query({});
+      // 侧栏逐页关闭与浏览器原生整组关闭不是同一个会话恢复路径。
+      if (session.closedGroups[key]?.groupId !== group.id || session.closedGroups[key]?.eligible !== false)
+        session.closedGroups[key] = { workspaceId: snapshot.workspaceId, windowId: group.windowId,
+          groupId: group.id, urls: snapshot.tabs.map((tab) => tab.url), closedAt,
+          eligible: !remaining.some((tab) => snapshot.tabs.some((old) => old.id === tab.id)) };
+      if (session.closedGroups[key]?.eligible) {
+        // 浏览器整组关闭也保留完整列表；取消分组仍有活标签，不生成归档。
+        const previous = await this.savedTabs();
+        const captured = snapshot.tabs.map((tab) => ({ id: crypto.randomUUID(), workspaceId: snapshot.workspaceId,
+          url: tab.url, title: tab.title || tab.url, favicon: tab.favicon, active: tab.active || false }));
+        await this.api.storage.local.set({ savedTabs: [
+          ...previous.filter((tab) => tab.workspaceId !== snapshot.workspaceId), ...captured,
+        ] });
+      }
+    }
     session.bindings = session.bindings.filter((b) => groups.some((g) => g.id === b.groupId))
       .map((b) => ({ ...b, windowId: groups.find((g) => g.id === b.groupId)!.windowId }));
-    const stillBound = session.bindings.some((b) => b.workspaceId === workspaceId) ||
-      snapshots.some((s) => s.workspaceId === workspaceId && s.idsValid && groups.some((g) => g.id === s.groupId));
-    if (!stillBound) {
-      config.workspaces = config.workspaces.filter((w) => w.id !== workspaceId);
-      if (!config.workspaces.length) {
-        config.workspaces.push({ id: crypto.randomUUID(), name: "工作区", color: "blue", createdAt: new Date().toISOString() });
-      }
-      config.shortcuts = config.shortcuts.filter((s) => s.workspaceId !== workspaceId);
-      config.apps = config.apps.filter((a) => a.workspaceId !== workspaceId);
-      for (const key of Object.keys(session.active))
-        if (session.active[key] === workspaceId) session.active[key] = config.workspaces[0].id;
-      for (const key of Object.keys(session.recent))
-        if (key.endsWith(`:${workspaceId}`)) delete session.recent[key];
-    }
-    await this.save(config, session);
-    await this.api.storage.local.set({ groupSnapshots: snapshots.filter((s) =>
-      config.workspaces.some((w) => w.id === s.workspaceId) && s.groupId !== group.id,
-    ) });
-    return !stillBound;
+    await this.api.storage.session.set({ runtime: session });
+    await this.api.storage.local.set({ groupSnapshots: snapshots.filter((s) => s.groupId !== group.id) });
+    return modified;
   }
   async reconcileGroups(windowId: number) {
     const window = await this.api.windows.get(windowId);
@@ -250,7 +258,8 @@ export class WorkspaceService {
     const current = session.bindings.filter((b) => b.windowId === windowId).map((b) => ({
       ...b, idsValid: true,
       tabs: tabs.filter((tab) => tab.groupId === b.groupId && tab.id !== undefined && (tab.pendingUrl || tab.url))
-        .slice(0, 20).map((tab) => ({ id: tab.id!, url: (tab.pendingUrl || tab.url)! })),
+        .map((tab) => ({ id: tab.id!, url: (tab.pendingUrl || tab.url)!, title: tab.title,
+          favicon: tab.favIconUrl, active: tab.active })),
     }));
     await this.api.storage.local.set({ groupSnapshots: [
       ...previous.filter((s) => config.workspaces.some((w) => w.id === s.workspaceId) &&
@@ -285,12 +294,13 @@ export class WorkspaceService {
   async config(): Promise<Config> {
     const saved = (await this.api.storage.local.get("config")).config;
     if (saved) return validateConfig(saved);
+    const lang = resolveLanguage();
     const config: Config = {
       version: 1,
       workspaces: [
         {
           id: crypto.randomUUID(),
-          name: "工作区",
+          name: lang === "zh" ? "工作区" : "Workspace",
           color: "blue",
           createdAt: new Date().toISOString(),
         },
@@ -311,6 +321,99 @@ export class WorkspaceService {
   }
   async save(config: Config, session: Session) {
     await this.api.storage.local.set({ config: validateConfig(config) });
+    await this.api.storage.session.set({ runtime: session });
+  }
+  async savedTabs(): Promise<SavedTab[]> {
+    return ((await this.api.storage.local.get("savedTabs")).savedTabs || []) as SavedTab[];
+  }
+  private checkRestoreUrl(url: string) {
+    if (!["http:", "https:", "file:", "chrome:", "about:"].includes(new URL(url).protocol))
+      throw new Error("分组包含无法恢复的页面，请先移出该页面再关闭分组");
+  }
+  async closeWorkspace(windowId: number, workspaceId: string, view: View) {
+    const tabs = view.tabs.filter((tab) => tab.workspaceId === workspaceId);
+    if (!tabs.length) return view;
+    for (const tab of tabs) this.checkRestoreUrl(tab.url);
+    const previous = await this.savedTabs();
+    const session = await this.session();
+    session.closedGroups[`${windowId}:${workspaceId}`] = { workspaceId, windowId, groupId: tabs[0].groupId,
+      urls: tabs.map((tab) => tab.url), closedAt: Date.now(), eligible: false };
+    await this.api.storage.session.set({ runtime: session });
+    // 部分恢复后再次关闭时，已在保存记录中的标签不重复追加。
+    const fresh = tabs.filter((tab) => !previous.some((saved) =>
+      saved.workspaceId === workspaceId && session.opened[`${windowId}:saved:${saved.id}`] === tab.id));
+    const captured = fresh.map((tab) => ({
+      id: crypto.randomUUID(), workspaceId, title: tab.title, url: tab.url, restoreAsNewGroup: true,
+      favicon: tab.favicon, active: tab.active,
+    }));
+    // 先完成持久化再关标签，存储失败时绝不关闭页面。
+    await this.api.storage.local.set({ savedTabs: [...previous, ...captured] });
+    try {
+      await this.api.tabs.remove(tabs.map((tab) => tab.id));
+    } catch (error) {
+      // Chrome 可能只关闭了部分标签；只保留确实已关闭的条目供恢复。
+      const remaining = await this.api.tabs.query({ windowId }).catch(() => undefined);
+      if (remaining) await this.api.storage.local.set({ savedTabs: [
+        ...previous,
+        ...captured.filter((_tab, i) => !remaining.some((tab) => tab.id === fresh[i].id)),
+      ] });
+      throw error;
+    }
+    // 窗口内的最后一组关闭时，窗口本身也可能关闭。
+    if (tabs.length === view.tabs.length)
+      return { ...view, tabs: [], savedTabs: [...previous, ...captured] };
+    return this.view(windowId);
+  }
+  private async requireOpenGroup(windowId: number, workspaceId: string) {
+    await this.reconcileGroups(windowId);
+    const groups = await this.api.tabGroups.query({ windowId });
+    const session = await this.session();
+    const key = `${windowId}:${workspaceId}`;
+    if (session.bindings.some((b) => b.workspaceId === workspaceId && b.windowId === windowId && groups.some((g) => g.id === b.groupId))) return false;
+    const workspace = (await this.config()).workspaces.find((w) => w.id === workspaceId);
+    const closed = session.closedGroups[key];
+    const restored = workspace && closed && await restoreNativeGroup(this.api, closed, workspace);
+    if (!restored)
+      throw new NativeGroupUnavailableError("原浏览器分组未打开，或关闭记录已无法确定。已保存的页面仍然保留。");
+    session.bindings.push({ workspaceId, windowId: restored.windowId, groupId: restored.id });
+    delete session.closedGroups[key];
+    await this.api.storage.session.set({ runtime: session });
+    return true;
+  }
+  async resumeWorkspace(windowId: number, workspaceId: string, savedTabId?: string, allowCreate = false) {
+    const saved = (await this.savedTabs()).filter((tab) => tab.workspaceId === workspaceId);
+    if (!saved.length) return;
+    // 侧栏关闭已先保存页面，恢复时直接重建运行中的组；原生关闭优先恢复原组。
+    const closed = (await this.session()).closedGroups[`${windowId}:${workspaceId}`];
+    if (closed?.eligible === false || saved.every((tab) => tab.restoreAsNewGroup)) allowCreate = true;
+    if (!allowCreate) await this.requireOpenGroup(windowId, workspaceId);
+    if (savedTabId && !saved.some((tab) => tab.id === savedTabId)) throw new Error("保存的标签已不存在，请刷新后重试");
+    for (const tab of saved) this.checkRestoreUrl(tab.url);
+    const view = await this.view(windowId);
+    const owned = view.tabs.filter((tab) => tab.workspaceId === workspaceId);
+    const used = new Set<number>();
+    let focusId: number | undefined;
+    for (const tab of saved) {
+      const session = await this.session();
+      const key = `${windowId}:saved:${tab.id}`;
+      const current = await this.api.tabs.query({ windowId });
+      // 保存恢复进度；中途失败后重试时复用已经创建的标签，包括相同网址的多个实例。
+      const progress = current.find((item) => item.id === session.opened[key] && (item.pendingUrl || item.url) === tab.url &&
+        (item.groupId === -1 || session.bindings.some((b) => b.workspaceId === workspaceId && b.groupId === item.groupId)));
+      const existing = progress || owned.find((item) => !used.has(item.id) && item.url === tab.url);
+      const id = existing?.id ?? (await this.api.tabs.create({ windowId, url: tab.url, active: false })).id;
+      if (id === undefined) throw new Error("标签创建失败，已保存的分组仍然保留，请重试");
+      session.opened[key] = id;
+      await this.api.storage.session.set({ runtime: session });
+      await this.add(windowId, workspaceId, id, undefined, allowCreate);
+      used.add(id);
+      if (tab.id === savedTabId || (!savedTabId && (focusId === undefined || tab.active))) focusId = id;
+    }
+    await this.activate(windowId, workspaceId);
+    if (focusId !== undefined) await this.api.tabs.update(focusId, { active: true });
+    await this.api.storage.local.set({ savedTabs: (await this.savedTabs()).filter((tab) => tab.workspaceId !== workspaceId) });
+    const session = await this.session();
+    for (const tab of saved) delete session.opened[`${windowId}:saved:${tab.id}`];
     await this.api.storage.session.set({ runtime: session });
   }
   async view(windowId: number): Promise<View> {
@@ -346,7 +449,7 @@ export class WorkspaceService {
       .map((t) => ({
         id: t.id!,
         title: t.title || "新标签页",
-        url: t.url || t.pendingUrl || "",
+        url: t.pendingUrl || t.url || "about:blank",
         favicon: t.favIconUrl,
         active: t.active,
         loading: t.status === "loading",
@@ -380,6 +483,7 @@ export class WorkspaceService {
       activeId,
       windowId,
       tabs: mappedTabs,
+      savedTabs: (await this.savedTabs()).filter((tab) => config.workspaces.some((w) => w.id === tab.workspaceId)),
       iconSources,
       unboundGroups: groups
         .filter(
@@ -428,7 +532,7 @@ export class WorkspaceService {
     await this.api.storage.local.set({ iconSources: sources });
     return true;
   }
-  async add(windowId: number, workspaceId: string, tabId: number, expectedGroupId?: number) {
+  async add(windowId: number, workspaceId: string, tabId: number, expectedGroupId?: number, allowCreate = true) {
     const config = await this.config(),
       session = await this.session();
     const workspace = config.workspaces.find((w) => w.id === workspaceId);
@@ -449,6 +553,8 @@ export class WorkspaceService {
         b.windowId === windowId &&
         groups.some((g) => g.id === b.groupId),
     );
+    if (!binding && !allowCreate)
+      throw new Error("原浏览器分组已关闭，请先重新打开原分组，再重试。");
     const groupId = await this.api.tabs.group(
       binding
         ? { groupId: binding.groupId, tabIds: tabId }
@@ -518,8 +624,9 @@ export class WorkspaceService {
     session.opened[key] = tab.id;
     await this.api.storage.session.set({ runtime: session });
   }
-  async open(windowId: number, workspaceId: string, url: string, key: string) {
+  async open(windowId: number, workspaceId: string, url: string, key: string, allowCreate = false) {
     validUrl(url);
+    const restored = !allowCreate && await this.requireOpenGroup(windowId, workspaceId);
     const view = await this.view(windowId),
       session = await this.session();
     const existing =
@@ -530,11 +637,16 @@ export class WorkspaceService {
           t.url === url,
       ) ||
       view.tabs.find((t) => t.workspaceId === workspaceId && t.url === url);
+    // 点击闲置固定入口也可唤醒整组；本次只恢复关闭前已打开的页面。
+    if (restored && !existing) {
+      await this.activate(windowId, workspaceId);
+      return;
+    }
     const tabId =
       existing?.id ??
       (await this.api.tabs.create({ windowId, url, active: false })).id;
     if (tabId === undefined) throw new Error("标签创建失败");
-    await this.add(windowId, workspaceId, tabId);
+    await this.add(windowId, workspaceId, tabId, undefined, allowCreate);
     const next = await this.session();
     next.opened[`${windowId}:${key}`] = tabId;
     await this.api.storage.session.set({ runtime: next });
@@ -601,6 +713,26 @@ export class WorkspaceService {
         }
         break;
       }
+      case "WORKSPACE_CLOSE":
+        requireWorkspace(action.id);
+        return this.closeWorkspace(windowId, action.id, view);
+      case "WORKSPACE_RECREATE": {
+        requireWorkspace(action.id);
+        await this.reconcileGroups(windowId);
+        const current = await this.view(windowId);
+        const saved = (await this.savedTabs()).some((tab) => tab.workspaceId === action.id);
+        if (saved) await this.resumeWorkspace(windowId, action.id, undefined, true);
+        else if (!current.tabs.some((tab) => tab.workspaceId === action.id)) {
+          for (const shortcut of config.shortcuts.filter((item) => item.workspaceId === action.id))
+            await this.open(windowId, action.id, shortcut.url, shortcut.id, true);
+        }
+        await this.activate(windowId, action.id);
+        break;
+      }
+      case "WORKSPACE_RESUME":
+        requireWorkspace(action.id);
+        await this.resumeWorkspace(windowId, action.id, action.savedTabId);
+        break;
       case "WORKSPACE_REMOVE": {
         requireWorkspace(action.id);
         if (config.workspaces.length === 1)
@@ -629,6 +761,7 @@ export class WorkspaceService {
           if (session.active[key] === action.id)
             session.active[key] = config.workspaces[0].id;
         await this.save(config, session);
+        await this.api.storage.local.set({ savedTabs: (await this.savedTabs()).filter((tab) => tab.workspaceId !== action.id) });
         break;
       }
       case "WORKSPACE_ACTIVATE":
@@ -682,10 +815,12 @@ export class WorkspaceService {
         await this.add(windowId, action.workspaceId, action.tabId, tab.groupId);
         break;
       }
-      case "TAB_FOCUS":
-        requireTab(action.tabId);
+      case "TAB_FOCUS": {
+        const tab = requireTab(action.tabId);
+        if (tab.workspaceId) await this.resumeWorkspace(windowId, tab.workspaceId);
         await this.api.tabs.update(action.tabId, { active: true });
         break;
+      }
       case "TAB_REMOVE":
         requireTab(action.tabId);
         if (action.close) await this.api.tabs.remove(action.tabId);
@@ -779,10 +914,15 @@ export class WorkspaceService {
       case "SHORTCUT_OPEN": {
         const s = config.shortcuts.find((s) => s.id === action.id);
         if (!s) throw new Error("页面不存在");
-        await this.open(windowId, s.workspaceId, s.url, s.id);
+        const saved = (await this.savedTabs()).filter((tab) => tab.workspaceId === s.workspaceId);
+        if (saved.length)
+          await this.resumeWorkspace(windowId, s.workspaceId, saved.find((tab) => tab.url === s.url)?.id);
+        else await this.open(windowId, s.workspaceId, s.url, s.id);
         break;
       }
       case "WORKSPACE_RESTORE":
+        requireWorkspace(action.id);
+        await this.resumeWorkspace(windowId, action.id);
         for (const s of config.shortcuts.filter(
           (s) => s.workspaceId === action.id,
         ))
@@ -795,6 +935,7 @@ export class WorkspaceService {
       case "IMPORT": {
         const imported = validateConfig(action.config);
         await this.save(imported, initialSession());
+        await this.api.storage.local.set({ savedTabs: [] });
         break;
       }
       case "APP_LINK":

@@ -985,7 +985,14 @@ main > .local-apps {
   border-radius: 8px;
   box-shadow: var(--menu-shadow);
 }
-.workspace-context-menu { position: fixed; right: auto; z-index: 20; max-height: min(260px, calc(100vh - 16px)); }
+.workspace-context-menu {
+  position: fixed;
+  right: auto;
+  z-index: 20;
+  min-width: min(170px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+}
 .menu-content > button,
 .add-menu-content > button {
   width: 100%;
@@ -1039,6 +1046,11 @@ main > .local-apps {
 .error button {
   flex-shrink: 0;
 }
+.error { flex-wrap: wrap; }
+.error > span { flex: 1 1 180px; }
+.error > button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
+.workspace-closed { color: var(--muted); font-size: var(--font-caption); font-weight: 400; flex-shrink: 0; }
+.section-heading .workspace-closed { margin-right: auto; }
 .boot {
   padding: 20px;
   display: flex;
