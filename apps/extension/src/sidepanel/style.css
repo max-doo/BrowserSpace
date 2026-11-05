@@ -507,8 +507,8 @@ svg {
   white-space: nowrap;
 }
 .dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   flex-shrink: 0;
   border-radius: 50%;
   background: #aeb6c2;
@@ -526,7 +526,7 @@ svg {
 .dot.is-inactive {
   background: transparent !important;
   box-sizing: border-box;
-  border-width: 1.5px;
+  border-width: 2px;
   border-style: solid;
 }
 .dot.is-inactive.blue   { border-color: var(--ws-blue-dot); }
@@ -606,8 +606,8 @@ main {
 }
 .app-dock .dock-item {
   position: relative;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   background: transparent;
   border: none;
@@ -658,8 +658,8 @@ main {
 
 /* 图片加载中或不可用时保留图标位置。 */
 .app-dock .dock-icon {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
 }
@@ -679,15 +679,15 @@ main {
   to { opacity: 1; }
 }
 .app-dock .dock-item .favicon {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   object-fit: contain;
   display: block;
 }
 .app-dock .dock-item svg {
-  width: 22px;
-  height: 22px;
+  width: 19px;
+  height: 19px;
   display: block;
 }
 
@@ -731,8 +731,8 @@ main {
   flex-shrink: 0;
 }
 .app-dock .dock-add-btn {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   border: 1px dashed var(--line);
   background: transparent;
@@ -758,22 +758,22 @@ main {
   gap: 8px;
 }
 .grouped-view .app-dock .dock-item {
-  width: 22px;
-  height: 22px;
-  border-radius: 5px;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
 }
 .grouped-view .app-dock .dock-icon {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
 }
 .grouped-view .app-dock .dock-item .favicon {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   border-radius: 4px;
 }
 .grouped-view .app-dock .dock-item svg {
-  width: 18px;
-  height: 18px;
+  width: 15px;
+  height: 15px;
 }
 .grouped-view .app-dock .dock-item .local-badge {
   font-size: 7px;
@@ -861,13 +861,17 @@ main {
 .row-icon {
   display: inline-flex;
   flex-shrink: 0;
+  transition: opacity 0.15s ease;
 }
 .row-icon.is-closed {
-  filter: grayscale(1);
-  opacity: 0.45;
+  opacity: 0.38;
 }
-/* 本地应用与标签同级展示，仅用简洁标签区分。 */
-.tabs .row .row-main > span.app-badge {
+.row:hover .row-icon.is-closed,
+.row:focus-within .row-icon.is-closed {
+  opacity: 0.8;
+}
+/* 本地应用运行状态。 */
+.row .row-main > span.app-badge {
   flex-shrink: 0;
   padding: 0 6px;
   border: 1px solid var(--line);
@@ -1274,7 +1278,10 @@ main > .local-apps {
   z-index: 20;
   min-width: min(170px, calc(100vw - 16px));
   max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 16px);
+  /* 工作区较多时菜单仍可滚动，但限制一个较大的高度，避免占满整屏。 */
+  max-height: min(480px, calc(100vh - 16px));
+  overflow: auto;
+  overscroll-behavior: contain;
 }
 .menu-content > button,
 .add-menu-content > button {

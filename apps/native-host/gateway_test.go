@@ -61,7 +61,11 @@ func TestNativeGatewayAndManagerRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
+	busy := call("APP_CHECK_PORTS", map[string][]int{"ports": {port}})
 	listener.Close()
+	if ports, ok := busy.Data.([]any); !busy.OK || !ok || len(ports) != 1 || ports[0] != float64(port) {
+		t.Fatalf("port check did not reject a listening port: %+v", busy)
+	}
 	t.Setenv("WORKSPACE_FIXTURE_PORT", fmt.Sprint(port))
 	executable, _ := os.Executable()
 	app := App{ID: "gateway", Name: "Gateway fixture", Directory: root, Executable: executable, Arguments: []string{"-test.run=^TestHelperWebServer$"}, URL: fmt.Sprintf("http://127.0.0.1:%d/", port), Timeout: 5000, Approved: true}

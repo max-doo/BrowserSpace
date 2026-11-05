@@ -304,6 +304,9 @@ func forward(req Request) Response {
 		}
 		return pickDirectory(req)
 	}
+	if req.Type == "APP_CHECK_PORTS" {
+		return checkAppPorts(req)
+	}
 	var endpoint Endpoint
 	if loadJSON("endpoint.json", &endpoint) == nil {
 		if result, err := rpc(endpoint, req); err == nil {

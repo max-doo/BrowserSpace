@@ -656,6 +656,28 @@ describe("工作区持久化和分组", () => {
       { appId: "app-1", workspaceId: second },
     ]);
   });
+  it("从工作区打开应用时将现有页面加入分组，并允许固定、移动和关闭", async () => {
+    const f = fixture();
+    const url = "http://127.0.0.1:5173/";
+    const first = await openApp(f, 1, "app-1", url);
+    const original = (await f.service.view(1)).tabs.find((tab) => tab.appId === "app-1")!;
+    await f.service.openApp(1, "app-1", url, first);
+    let view = await f.service.view(1);
+    expect(view.tabs.find((tab) => tab.appId === "app-1")).toMatchObject({
+      id: original.id, workspaceId: first, active: true,
+    });
+    view = await f.service.execute({
+      type: "SHORTCUT_SAVE", workspaceId: first, tabId: original.id, url, name: "本地应用",
+    }, 1);
+    expect(view.tabs.find((tab) => tab.id === original.id)?.shortcutId).toBe(view.config.shortcuts[0].id);
+    const second = (await f.service.execute({ type: "WORKSPACE_SAVE", name: "第二", color: "green" }, 1)).activeId;
+    view = await f.service.execute({
+      type: "TAB_MOVE_WORKSPACE", sourceWorkspaceId: first, workspaceId: second, tabId: original.id,
+    }, 1);
+    expect(view.tabs.filter((tab) => tab.appId === "app-1")).toMatchObject([{ id: original.id, workspaceId: second }]);
+    view = await f.service.execute({ type: "TAB_REMOVE", tabId: original.id, close: true }, 1);
+    expect(view.tabs.some((tab) => tab.id === original.id)).toBe(false);
+  });
   it("关闭或删除工作区只影响关联入口，不关闭应用管理页", async () => {
     const f = fixture();
     const first = await openApp(f, 1, "app-1", "http://127.0.0.1:5173/");

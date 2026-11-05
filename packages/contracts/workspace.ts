@@ -134,6 +134,7 @@ export type Action =
   | { type: "SETTINGS"; settings: Settings }
   | { type: "IMPORT"; config: Config }
   | { type: "APP_LINK"; appId: string; workspaceId: string; remove?: boolean }
+  | { type: "NATIVE"; method: "APP_CHECK_PORTS"; ports: number[] }
   | {
       type: "NATIVE";
       method:
@@ -149,6 +150,7 @@ export type Action =
       appId?: string;
       config?: AppConfig;
       workspaceId?: string;
+      openInWorkspace?: boolean;
     };
 
 export function validUrl(raw: string): string {
@@ -301,7 +303,7 @@ export function isAction(input: unknown): input is Action {
     SETTINGS: ["settings"],
     IMPORT: ["config"],
     APP_LINK: ["appId", "workspaceId", "remove"],
-    NATIVE: ["method", "appId", "config", "workspaceId"],
+    NATIVE: ["method", "appId", "config", "workspaceId", "ports", "openInWorkspace"],
   };
   if (
     typeof a.type !== "string" ||
@@ -396,7 +398,14 @@ export function isAction(input: unknown): input is Action {
         (a.remove === undefined || typeof a.remove === "boolean")
       );
     case "NATIVE":
+      if (a.method === "APP_CHECK_PORTS") {
+        return Array.isArray(a.ports) && a.ports.length >= 1 && a.ports.length <= 2 &&
+          a.ports.every((port) => Number.isInteger(port) && port >= 1 && port <= 65535);
+      }
       return (
+        a.ports === undefined &&
+        (a.openInWorkspace === undefined ||
+          (a.method === "APP_START" && typeof a.openInWorkspace === "boolean")) &&
         [
           "PICK_DIRECTORY",
           "APP_LIST",

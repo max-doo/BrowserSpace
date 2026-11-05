@@ -531,13 +531,13 @@ export class WorkspaceService {
     // 先保留全部有效的标签关联，再用原网址认领尚未关联的标签，避免同站入口互相抢占。
     for (const shortcut of config.shortcuts) {
       const key = `${windowId}:${shortcut.id}`;
-      const tab = mappedTabs.find((item) => item.id === session.opened[key] && item.workspaceId === shortcut.workspaceId && !item.appId && !item.shortcutId);
+      const tab = mappedTabs.find((item) => item.id === session.opened[key] && item.workspaceId === shortcut.workspaceId && !item.shortcutId);
       if (tab) tab.shortcutId = shortcut.id;
       else delete session.opened[key];
     }
     for (const shortcut of config.shortcuts) {
       if (mappedTabs.some((tab) => tab.shortcutId === shortcut.id)) continue;
-      const matching = mappedTabs.filter((tab) => tab.workspaceId === shortcut.workspaceId && !tab.appId && !tab.shortcutId && tab.url === shortcut.url);
+      const matching = mappedTabs.filter((tab) => tab.workspaceId === shortcut.workspaceId && !tab.shortcutId && tab.url === shortcut.url);
       const tab = matching.find((item) => item.active) || matching[0];
       if (tab) {
         tab.shortcutId = shortcut.id;
@@ -708,29 +708,30 @@ export class WorkspaceService {
     await this.save(config, await this.session());
     await this.closeApp(appId);
   }
-  async openApp(windowId: number, appId: string, url: string) {
+  async openApp(windowId: number, appId: string, url: string, workspaceId?: string) {
     const target = validUrl(url);
     const session = await this.session();
     const key = `${windowId}:app:${appId}`;
     const view = await this.view(windowId);
     let existing = view.tabs.find((tab) => tab.id === session.opened[key]);
     if (!existing) {
-      // 浏览器重启后会话键丢失，复用同一窗口里已经打开的管理页。
-      const matches = view.tabs.filter((tab) => tab.groupId === -1 && !tab.pinned &&
+      // 浏览器重启后会话键丢失，复用同一窗口中的独立页面或工作区页面。
+      const matches = view.tabs.filter((tab) => (tab.groupId === -1 || tab.workspaceId) && !tab.pinned &&
         tab.url === target && (!tab.appId || tab.appId === appId));
       if (matches.length === 1) existing = matches[0];
     }
-    if (existing?.id !== undefined) {
-      if (existing.url !== target) await this.api.tabs.update(existing.id, { url: target, active: true });
-      else await this.api.tabs.update(existing.id, { active: true });
-      session.opened[key] = existing.id;
-      await this.api.storage.session.set({ runtime: session });
-      return;
+    const tabId = existing?.id ?? (await this.api.tabs.create({ windowId, url: target, active: false })).id;
+    if (tabId === undefined) throw new Error("标签创建失败");
+    const current = await this.session();
+    current.opened[key] = tabId;
+    await this.api.storage.session.set({ runtime: current });
+    if (workspaceId) {
+      if (existing?.workspaceId !== workspaceId) await this.add(windowId, workspaceId, tabId);
+      await this.activate(windowId, workspaceId);
     }
-    const tab = await this.api.tabs.create({ windowId, url: target, active: true });
-    if (tab.id === undefined) throw new Error("标签创建失败");
-    session.opened[key] = tab.id;
-    await this.api.storage.session.set({ runtime: session });
+    const navigate = existing && existing.url !== target &&
+      (!workspaceId || new URL(existing.url).origin !== new URL(target).origin);
+    await this.api.tabs.update(tabId, navigate ? { url: target, active: true } : { active: true });
   }
   async open(windowId: number, workspaceId: string, url: string, key: string, skipNativeRestore = false) {
     validUrl(url);
@@ -745,7 +746,7 @@ export class WorkspaceService {
           t.workspaceId === workspaceId &&
           (!t.shortcutId || t.shortcutId === key),
       ) ||
-      view.tabs.find((t) => t.workspaceId === workspaceId && t.url === url && (!t.shortcutId || t.shortcutId === key) && !t.appId);
+      view.tabs.find((t) => t.workspaceId === workspaceId && t.url === url && (!t.shortcutId || t.shortcutId === key));
     // 点击闲置固定入口也可唤醒整组；本次只恢复关闭前已打开的页面。
     if (restored && !existing) {
       await this.activate(windowId, workspaceId);
@@ -1079,7 +1080,7 @@ export class WorkspaceService {
         if (config.shortcuts.some((s) => s.workspaceId === action.workspaceId && s.url === url && s.id !== action.id))
           throw new Error("该网址已在当前工作区固定");
         const tab = action.tabId === undefined ? undefined : requireTab(action.tabId);
-        if (tab && (tab.workspaceId !== action.workspaceId || tab.url !== url || tab.appId || (tab.shortcutId && tab.shortcutId !== existing?.id)))
+        if (tab && (tab.workspaceId !== action.workspaceId || tab.url !== url || (tab.shortcutId && tab.shortcutId !== existing?.id)))
           throw new Error("标签页面或所属工作区已发生变化，请刷新后重试");
         if (existing && existing.url !== url) {
           for (const key of Object.keys(session.opened))

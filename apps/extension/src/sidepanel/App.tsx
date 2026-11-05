@@ -126,6 +126,65 @@ function Tool({
     </button>
   );
 }
+// 工作区名称统一渲染成带颜色的标签，移动到/添加到某工作区时与 Dock 菜单保持一致。
+function WorkspaceChip({ workspace }: { workspace: Workspace }) {
+  return <span className="workspace-chip" data-color={workspace.color}>{workspace.name}</span>;
+}
+// 统一浮层菜单：固定定位并自动收进视口内，避免菜单溢出被面板裁切。
+function ContextMenu({ x, y, onClose, children }: {
+  x: number;
+  y: number;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+  useLayoutEffect(() => {
+    const menu = ref.current;
+    if (!menu) return;
+    const margin = 8;
+    menu.style.left = `${Math.max(margin, Math.min(x, window.innerWidth - menu.offsetWidth - margin))}px`;
+    menu.style.top = `${Math.max(margin, Math.min(y, window.innerHeight - menu.offsetHeight - margin))}px`;
+  }, [x, y, children]);
+  useEffect(() => {
+    const close = () => onCloseRef.current();
+    const inside = (node: EventTarget | null) => Boolean(ref.current?.contains(node as Node));
+    const dismiss = (event: PointerEvent) => { if (!inside(event.target)) close(); };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      close();
+      event.preventDefault();
+    };
+    const closeOutside = (event: Event) => { if (!inside(event.target)) close(); };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", closeOutside);
+    document.addEventListener("keydown", escape);
+    document.addEventListener("scroll", closeOutside, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", closeOutside);
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("scroll", closeOutside, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("blur", close);
+    };
+  }, []);
+  return (
+    <div
+      ref={ref}
+      role="menu"
+      className="menu-content workspace-context-menu"
+      onClick={(event) => { if ((event.target as Element).closest("button")) onCloseRef.current(); }}
+    >
+      {children}
+    </div>
+  );
+}
 function ColorPicker({ initialColor }: { initialColor: Color }) {
   const { t } = useI18n();
   const colorNames: Record<Color, string> = {
@@ -307,6 +366,13 @@ type Editor =
   | { kind: "delete"; id: string }
   | { kind: "settings" }
   | { kind: "logs"; name: string; text: string };
+// 行菜单、Dock 菜单与工作区菜单共用同一个浮层菜单目标。
+type ContextMenuTarget =
+  | { kind: "workspace"; id: string }
+  | { kind: "dock"; item:
+      | { kind: "shortcut"; shortcut: Shortcut; workspaceId: string; tabId?: number }
+      | { kind: "app"; app: AppInfo; workspaceId: string; tabId?: number } }
+  | { kind: "app"; app: AppInfo; workspaceId?: string; tabId?: number };
 function searchSite(url?: string) {
   if (!url) return "";
   try { return new URL(url).hostname || url; } catch { return url; }
@@ -438,7 +504,13 @@ export default function App() {
     list.querySelectorAll("button").forEach((button) => observer.observe(button));
     return () => observer.disconnect();
   }, [view?.activeId, view?.config.workspaces, showApps, grouped, updateWorkspaceOverflow]);
-  const [workspaceContextMenu, setWorkspaceContextMenu] = useState<{ id: string; x: number; y: number }>();
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; target: ContextMenuTarget }>();
+  const openContextMenu = (event: ReactMouseEvent<HTMLElement>, target: ContextMenuTarget) => {
+    event.preventDefault();
+    document.querySelectorAll<HTMLDetailsElement>("details.menu[open]").forEach((menu) => { menu.open = false; });
+    setContextMenu({ x: event.clientX, y: event.clientY, target });
+  };
+  const closeContextMenu = () => setContextMenu(undefined);
   const [hoveredDockItem, setHoveredDockItem] = useState<{ workspaceId: string; name: string; item: HTMLElement }>();
   const dockItemNameRef = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -456,92 +528,6 @@ export default function App() {
     window.addEventListener("resize", positionLabel);
     return () => window.removeEventListener("resize", positionLabel);
   }, [hoveredDockItem]);
-  const contextMenuRef = useRef<HTMLDivElement>(null);
-  const contextTriggerRef = useRef<HTMLButtonElement>(null);
-
-  const [dockContextMenu, setDockContextMenu] = useState<{
-    item:
-      | { kind: "shortcut"; shortcut: Shortcut; workspaceId: string; tabId?: number }
-      | { kind: "app"; app: AppInfo; workspaceId: string; tabId?: number };
-    x: number;
-    y: number;
-  }>();
-  const dockContextMenuRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const menu = dockContextMenuRef.current;
-    if (!dockContextMenu || !menu) return;
-    const margin = 8;
-    menu.style.left = `${Math.max(margin, Math.min(dockContextMenu.x, window.innerWidth - menu.offsetWidth - margin))}px`;
-    menu.style.top = `${Math.max(margin, Math.min(dockContextMenu.y, window.innerHeight - menu.offsetHeight - margin))}px`;
-  }, [dockContextMenu]);
-  useEffect(() => {
-    if (!dockContextMenu) return;
-    const dismiss = (event: PointerEvent) => {
-      if (!dockContextMenuRef.current?.contains(event.target as Node)) setDockContextMenu(undefined);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setDockContextMenu(undefined);
-        event.preventDefault();
-      }
-    };
-    const close = () => setDockContextMenu(undefined);
-    const closeOutside = (event: Event) => {
-      if (!dockContextMenuRef.current?.contains(event.target as Node)) close();
-    };
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("focusin", closeOutside);
-    document.addEventListener("keydown", escape);
-    document.addEventListener("scroll", closeOutside, true);
-    window.addEventListener("resize", close);
-    window.addEventListener("blur", close);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("focusin", closeOutside);
-      document.removeEventListener("keydown", escape);
-      document.removeEventListener("scroll", closeOutside, true);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("blur", close);
-    };
-  }, [dockContextMenu]);
-  useLayoutEffect(() => {
-    const menu = contextMenuRef.current;
-    if (!workspaceContextMenu || !menu) return;
-    const margin = 8;
-    menu.style.left = `${Math.max(margin, Math.min(workspaceContextMenu.x, window.innerWidth - menu.offsetWidth - margin))}px`;
-    menu.style.top = `${Math.max(margin, Math.min(workspaceContextMenu.y, window.innerHeight - menu.offsetHeight - margin))}px`;
-  }, [workspaceContextMenu]);
-  useEffect(() => {
-    if (!workspaceContextMenu) return;
-    const dismiss = (event: PointerEvent) => {
-      if (!contextMenuRef.current?.contains(event.target as Node)) setWorkspaceContextMenu(undefined);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setWorkspaceContextMenu(undefined);
-        contextTriggerRef.current?.focus();
-        event.preventDefault();
-      }
-    };
-    const close = () => setWorkspaceContextMenu(undefined);
-    const closeOutside = (event: Event) => {
-      if (!contextMenuRef.current?.contains(event.target as Node)) close();
-    };
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("focusin", closeOutside);
-    document.addEventListener("keydown", escape);
-    document.addEventListener("scroll", closeOutside, true);
-    window.addEventListener("resize", close);
-    window.addEventListener("blur", close);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("focusin", closeOutside);
-      document.removeEventListener("keydown", escape);
-      document.removeEventListener("scroll", closeOutside, true);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("blur", close);
-    };
-  }, [workspaceContextMenu]);
   const [showHiddenMenu, setShowHiddenMenu] = useState(false);
   const hiddenMenuRef = useRef<HTMLDivElement>(null);
   const hiddenTriggerRef = useRef<HTMLButtonElement>(null);
@@ -635,7 +621,13 @@ export default function App() {
       window.removeEventListener("blur", blur);
     };
   }, []);
-  const [error, setError] = useState("");
+  const [panelError, setPanelError] = useState<{
+    message: string;
+    app?: Pick<AppInfo, "appId" | "displayName">;
+  }>();
+  const setError = useCallback((message: string) => {
+    setPanelError(message ? { message } : undefined);
+  }, []);
   const [busy, setBusy] = useState(false);
   const [editor, setEditorState] = useState<Editor>();
   const [apps, setApps] = useState<AppInfo[]>([]);
@@ -658,7 +650,7 @@ export default function App() {
     } catch (e) {
       setError((e as Error).message);
     }
-  }, []);
+  }, [setError]);
   const loadApps = useCallback(async () => {
     try {
       setApps(await send<AppInfo[]>({ type: "NATIVE", method: "APP_LIST" }));
@@ -696,6 +688,18 @@ export default function App() {
     setFormError("");
     setEditorState(next);
   };
+  async function showAppLogs(app: Pick<AppInfo, "appId" | "displayName">) {
+    try {
+      const log = await send<{ text: string }>({
+        type: "NATIVE",
+        method: "APP_LOGS",
+        appId: app.appId,
+      });
+      setEditor({ kind: "logs", name: app.displayName, text: log.text });
+    } catch (e) {
+      setPanelError({ message: (e as Error).message, app });
+    }
+  }
   async function act(action: Action, close = false) {
     setBusy(true);
     setError("");
@@ -719,7 +723,7 @@ export default function App() {
     setStarting((prev) => [...prev, app.appId]);
     setError("");
     try {
-      // 从工作区启动就是加入该工作区；管理页本身仍然全局唯一。
+      // 每个窗口复用同一个应用页面，从工作区启动时将它放进该组。
       if (method === "APP_START" && !view.config.apps.some((link) => link.appId === app.appId && link.workspaceId === target)) {
         await send({ type: "APP_LINK", appId: app.appId, workspaceId: target });
       }
@@ -727,12 +731,15 @@ export default function App() {
         type: "NATIVE",
         method,
         appId: app.appId,
-        ...(method === "APP_START" ? { workspaceId: target } : {}),
+        ...(method === "APP_START" ? { workspaceId: target, openInWorkspace: Boolean(workspaceId) } : {}),
       });
       await loadApps();
       await refresh();
     } catch (e) {
-      setError((e as Error).message);
+      setPanelError({
+        message: (e as Error).message,
+        app: method === "APP_START" ? app : undefined,
+      });
       await loadApps();
     } finally {
       setStarting((prev) => prev.filter((id) => id !== app.appId));
@@ -800,8 +807,8 @@ export default function App() {
   if (!view)
     return (
       <div className="boot" role="status">
-        {error || t("loading")}
-        {error && <button onClick={() => void refresh()}>{t("retry")}</button>}
+        {panelError?.message || t("loading")}
+        {panelError && <button onClick={() => void refresh()}>{t("retry")}</button>}
       </div>
     );
   const visibleWorkspaces = view.config.workspaces.filter((w) => !w.hidden);
@@ -811,7 +818,7 @@ export default function App() {
     visibleWorkspaces[0] ||
     view.config.workspaces[0];
   const activeTab = view.tabs.find((t) => t.active);
-  const isAppActive = Boolean(activeTab?.appId);
+  const isAppActive = Boolean(activeTab?.appId && !activeTab.workspaceId);
   const currentWorkspaceId = isAppActive ? undefined : (activeTab?.workspaceId ?? workspace?.id);
   const isWorkspaceOpen = (workspaceId: string) => !collapsed.includes(workspaceId);
   const toggleWorkspace = (workspaceId: string) => {
@@ -881,12 +888,113 @@ export default function App() {
             </>
   );
   const workspaceMenu = (workspace: Workspace) => (
-    <details className="menu">
-      <summary aria-label={t("workspaceActions")} title={t("workspaceActions")}><Icon name="more" /></summary>
-      <div className="menu-content">{workspaceMenuItems(workspace)}</div>
-    </details>
+    <button
+      type="button"
+      className="icon-button"
+      aria-label={t("workspaceActions")}
+      title={t("workspaceActions")}
+      aria-haspopup="menu"
+      onClick={(event) => openContextMenu(event, { kind: "workspace", id: workspace.id })}
+    >
+      <Icon name="more" />
+    </button>
   );
   const appTab = (appId: string) => view.tabs.find((item) => item.appId === appId);
+  // 应用菜单：应用管理行、Dock 应用图标共用同一套菜单项与工作区标签渲染。
+  const appMenuItems = (app: AppInfo, workspaceId?: string, tabId?: number) => {
+    const linked = view.config.apps.filter((link) => link.appId === app.appId);
+    const running = app.status === "ready" || starting.includes(app.appId);
+    return (
+      <>
+        <button type="button" onClick={() => void appAction(app, running ? "APP_STOP" : "APP_START", workspaceId)}>
+          {running ? t("stop") : t("start")}
+        </button>
+        <button
+          type="button"
+          disabled={starting.includes(app.appId)}
+          onClick={() => void appAction(app, "APP_STOP", workspaceId).then(() => appAction(app, "APP_START", workspaceId))}
+        >
+          {t("restart")}
+        </button>
+        <button type="button" onClick={() => void showAppLogs(app)}>
+          {t("logs")}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            void send<AppConfig>({ type: "NATIVE", method: "APP_CONFIG", appId: app.appId })
+              .then((config) => setEditor({ kind: "app", config, workspaceId }))
+              .catch((e: Error) => setError(e.message));
+          }}
+        >
+          {t("edit")}
+        </button>
+        {tabId !== undefined && (
+          <button type="button" onClick={() => void act({ type: "TAB_REMOVE", tabId, close: true })}>
+            {t("close")}
+          </button>
+        )}
+        {workspaceId ? (
+          <button type="button" onClick={() => void act({ type: "APP_LINK", appId: app.appId, workspaceId, remove: true })}>
+            {t("removeFromWorkspace")}
+            {(() => {
+              const current = view.config.workspaces.find((item) => item.id === workspaceId);
+              return current ? <> <WorkspaceChip workspace={current} /></> : null;
+            })()}
+          </button>
+        ) : (
+          <>
+            {view.config.workspaces
+              .filter((w) => !linked.some((link) => link.workspaceId === w.id))
+              .map((w) => (
+                <button key={`add:${w.id}`} type="button" onClick={() => void act({ type: "APP_LINK", appId: app.appId, workspaceId: w.id })}>
+                  {t("addTo")} <WorkspaceChip workspace={w} />
+                </button>
+              ))}
+            {linked.map((link) => {
+              const w = view.config.workspaces.find((item) => item.id === link.workspaceId);
+              return w ? (
+                <button key={`remove:${w.id}`} type="button" onClick={() => void act({ type: "APP_LINK", appId: app.appId, workspaceId: w.id, remove: true })}>
+                  {t("removeFromWorkspace")} <WorkspaceChip workspace={w} />
+                </button>
+              ) : null;
+            })}
+          </>
+        )}
+      </>
+    );
+  };
+  const dockMenuItems = (item: Extract<ContextMenuTarget, { kind: "dock" }>["item"]) => (
+    item.kind === "shortcut" ? (
+      <>
+        <button type="button" onClick={() => setEditor({ kind: "shortcut", workspaceId: item.workspaceId, item: item.shortcut })}>
+          {t("edit")}
+        </button>
+        {view.config.workspaces.filter((w) => w.id !== item.workspaceId).map((w) => (
+          <button
+            key={w.id}
+            type="button"
+            onClick={() => void act({
+              type: "SHORTCUT_MOVE_WORKSPACE",
+              id: item.shortcut.id,
+              sourceWorkspaceId: item.workspaceId,
+              workspaceId: w.id,
+            })}
+          >
+            {t("moveToWorkspace")} <WorkspaceChip workspace={w} />
+          </button>
+        ))}
+        {item.tabId !== undefined && (
+          <button type="button" onClick={() => void act({ type: "TAB_REMOVE", tabId: item.tabId!, close: true })}>
+            {t("close")}
+          </button>
+        )}
+        <button type="button" className="danger" onClick={() => void act({ type: "SHORTCUT_REMOVE", id: item.shortcut.id })}>
+          {t("unpinTab", { title: item.shortcut.name })}
+        </button>
+      </>
+    ) : appMenuItems(item.app, item.workspaceId, item.tabId)
+  );
   // 右键行时打开该行自己的操作菜单，而不是浏览器原生菜单。
   const openRowMenu = (event: ReactMouseEvent<HTMLElement>) => {
     event.preventDefault();
@@ -960,9 +1068,10 @@ export default function App() {
   };
   const renderAppRow = (app: AppInfo, workspaceId?: string, as: "div" | "li" = "div") => {
     const tab = appTab(app.appId);
-    const linked = view.config.apps.filter((link) => link.appId === app.appId);
     const Row = as;
-    return <Row className={`row app-row${tab?.active ? " active" : ""}${workspaceId ? pageDropClass("app", app.appId, workspaceId) : ""}`} key={`${workspaceId || "all"}:${app.appId}`} {...(workspaceId ? pageDragProps("app", app.appId, workspaceId) : {})} onContextMenu={openRowMenu}>
+    const openAppMenu = (event: ReactMouseEvent<HTMLElement>) =>
+      openContextMenu(event, { kind: "app", app, workspaceId, tabId: tab?.id });
+    return <Row className={`row app-row${tab?.active ? " active" : ""}${workspaceId ? pageDropClass("app", app.appId, workspaceId) : ""}`} key={`${workspaceId || "all"}:${app.appId}`} {...(workspaceId ? pageDragProps("app", app.appId, workspaceId) : {})} onContextMenu={openAppMenu}>
       <button
         className="row-main"
         title={
@@ -970,11 +1079,12 @@ export default function App() {
         }
         disabled={starting.includes(app.appId)}
         onClick={() => {
-          if (tab && app.status === "ready" && sameOrigin(tab.url, app.previewUrl)) void act({ type: "TAB_FOCUS", tabId: tab.id });
+          if (tab && (!workspaceId || tab.workspaceId === workspaceId) &&
+              app.status === "ready" && sameOrigin(tab.url, app.previewUrl)) void act({ type: "TAB_FOCUS", tabId: tab.id });
           else void appAction(app, "APP_START", workspaceId);
         }}
       >
-        <span className={`row-icon${!tab ? " is-closed" : ""}`}><TabIcon
+        <span className={`row-icon${!(app.status === "ready" || starting.includes(app.appId) || Boolean(tab)) ? " is-closed" : ""}`}><TabIcon
           key={`${tab?.id ?? "closed"}:${iconRevisions[tab?.url || app.previewUrl] || 0}`}
           src={tab?.favicon}
           pageUrl={app.previewUrl || tab?.url}
@@ -985,7 +1095,7 @@ export default function App() {
           revision={iconRevisions[app.previewUrl]}
         /></span>
         <span>{tab?.title || app.displayName}</span>
-        {workspaceId && <span className="app-badge">{t("localApps")}</span>}
+        {app.status === "ready" && <span className="app-badge">{t("status_ready")}</span>}
       </button>
       <div className="row-tools">
         {tab && (
@@ -999,77 +1109,16 @@ export default function App() {
             disabled={starting.includes(app.appId)}
           />
         )}
-        <details className="menu">
-          <summary
-            aria-label={t("appSpecificActions", { name: app.displayName })}
-            title={t("appActions")}
-          >
-            <Icon name="more" />
-          </summary>
-          <div className="menu-content">
-            <button
-              onClick={() => {
-                void send<AppConfig>({
-                  type: "NATIVE",
-                  method: "APP_CONFIG",
-                  appId: app.appId,
-                })
-                  .then((config) => setEditor({ kind: "app", config, workspaceId }))
-                  .catch((e) => setError(e.message));
-              }}
-            >
-              {t("edit")}
-            </button>
-            <button
-              onClick={() => {
-                void send<{ text: string }>({
-                  type: "NATIVE",
-                  method: "APP_LOGS",
-                  appId: app.appId,
-                })
-                  .then((log) =>
-                    setEditor({
-                      kind: "logs",
-                      name: app.displayName,
-                      text: log.text,
-                    }),
-                  )
-                  .catch((e) => setError(e.message));
-              }}
-            >
-              {t("logs")}
-            </button>
-            <button
-              onClick={() =>
-                void appAction(app, "APP_STOP", workspaceId).then(() =>
-                  appAction(app, "APP_START", workspaceId),
-                )
-              }
-            >
-              {t("restart")}
-            </button>
-            {workspaceId && (
-              <button onClick={() => void act({ type: "APP_LINK", appId: app.appId, workspaceId, remove: true })}>
-                {t("removeFromWorkspace")}
-              </button>
-            )}
-            {!workspaceId && view.config.workspaces
-              .filter((w) => !linked.some((link) => link.workspaceId === w.id))
-              .map((w) => (
-                <button key={`add:${w.id}`} onClick={() => void act({ type: "APP_LINK", appId: app.appId, workspaceId: w.id })}>
-                  {t("addAppToWorkspace", { name: w.name })}
-                </button>
-              ))}
-            {!workspaceId && linked.map((link) => {
-              const w = view.config.workspaces.find((item) => item.id === link.workspaceId);
-              return w ? (
-                <button key={`remove:${w.id}`} onClick={() => void act({ type: "APP_LINK", appId: app.appId, workspaceId: w.id, remove: true })}>
-                  {t("removeAppFromWorkspace", { name: w.name })}
-                </button>
-              ) : null;
-            })}
-          </div>
-        </details>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t("appSpecificActions", { name: app.displayName })}
+          title={t("appActions")}
+          aria-haspopup="menu"
+          onClick={openAppMenu}
+        >
+          <Icon name="more" />
+        </button>
       </div>
     </Row>;
   };
@@ -1092,7 +1141,7 @@ export default function App() {
   const renderWorkspace = (workspace: Workspace, heading = true) => {
     const tabs = view.tabs.filter((t) => t.workspaceId === workspace.id);
     const shortcuts = view.config.shortcuts.filter((s) => s.workspaceId === workspace.id);
-    const savedTabs = pageRows(tabs.filter((tab) => !tab.appId), shortcuts,
+    const savedTabs = pageRows(tabs, shortcuts,
       view.savedTabs.filter((tab) => tab.workspaceId === workspace.id))
       .flatMap((row) => row.savedTab ? [row.savedTab] : []);
 
@@ -1110,8 +1159,6 @@ export default function App() {
 
     // 下方标签列表：展示当前所有打开的标签页（tabs）以及待恢复的标签（savedTabs）！
     // 每一个打开的标签若属于某个固定页，则其右侧图钉显示为实心固定态，点击可取消固定。
-    const activeOpenedTabs = tabs.filter((t) => !t.appId);
-
     return <>
         {heading && <div className="section-heading">
           <h1>{workspace.name}</h1>
@@ -1135,14 +1182,10 @@ export default function App() {
                     if (tabItem) void act({ type: "TAB_FOCUS", tabId: tabItem.id });
                     else void act({ type: "SHORTCUT_OPEN", id: pinned.id });
                   }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setDockContextMenu({
-                      item: { kind: "shortcut", shortcut: pinned, workspaceId: workspace.id, tabId: tabItem?.id },
-                      x: e.clientX,
-                      y: e.clientY,
-                    });
-                  }}
+                  onContextMenu={(event) => openContextMenu(event, {
+                    kind: "dock",
+                    item: { kind: "shortcut", shortcut: pinned, workspaceId: workspace.id, tabId: tabItem?.id },
+                  })}
                   {...pageDragProps("shortcut", pinned.id, workspace.id, tabItem?.id)}
                 >
                   <TabIcon
@@ -1163,28 +1206,25 @@ export default function App() {
             {linkedApps.map((app) => {
               const tab = appTab(app.appId);
               const isRunning = app.status === "ready" || starting.includes(app.appId) || Boolean(tab);
-              const isActive = Boolean(tab?.active);
+              const isActive = Boolean(tab?.active && tab.workspaceId === workspace.id);
+              const label = app.status === "ready" ? `${app.displayName} · ${t("status_ready")}` : app.displayName;
               return (
                 <div
                   key={`dock:app:${app.appId}`}
                   className={`dock-item${isRunning ? " is-running" : ""}${isActive ? " is-active" : ""}${pageDropClass("app", app.appId, workspace.id)}`}
-                  aria-label={app.displayName}
-                  onMouseEnter={(event) => setHoveredDockItem({ workspaceId: workspace.id, name: app.displayName, item: event.currentTarget })}
+                  aria-label={label}
+                  onMouseEnter={(event) => setHoveredDockItem({ workspaceId: workspace.id, name: label, item: event.currentTarget })}
                   onClick={() => {
-                    if (tab && app.status === "ready" && sameOrigin(tab.url, app.previewUrl)) {
+                    if (tab?.workspaceId === workspace.id && app.status === "ready" && sameOrigin(tab.url, app.previewUrl)) {
                       void act({ type: "TAB_FOCUS", tabId: tab.id });
                     } else {
                       void appAction(app, "APP_START", workspace.id);
                     }
                   }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    setDockContextMenu({
-                      item: { kind: "app", app, workspaceId: workspace.id, tabId: tab?.id },
-                      x: e.clientX,
-                      y: e.clientY,
-                    });
-                  }}
+                  onContextMenu={(event) => openContextMenu(event, {
+                    kind: "dock",
+                    item: { kind: "app", app, workspaceId: workspace.id, tabId: tab?.id },
+                  })}
                   {...pageDragProps("app", app.appId, workspace.id)}
                 >
                   <TabIcon
@@ -1221,7 +1261,7 @@ export default function App() {
         <section aria-label={t("tabsSection")} className="tabs">
           <ul>
             {/* 1. 当前所有打开的标签页 (无论是通过 Dock 打开还是普通打开) */}
-            {activeOpenedTabs.map((tabItem) => {
+            {tabs.map((tabItem) => {
               const matchedPinned = shortcuts.find((s) => s.id === tabItem.shortcutId || (!tabItem.shortcutId && sameOrigin(s.url, tabItem.url) && s.url === tabItem.url));
               const tabDrag = {
                 draggable: true,
@@ -1268,6 +1308,8 @@ export default function App() {
                     />
                   </span>
                   <span>{tabItem.title}</span>
+                  {tabItem.appId && apps.some((app) => app.appId === tabItem.appId && app.status === "ready") &&
+                    <span className="app-badge">{t("status_ready")}</span>}
                   {tabItem.loading && (
                     <span
                       className="loading-dot"
@@ -1394,6 +1436,7 @@ export default function App() {
     </>;
   };
   const close = () => setEditor(undefined);
+  const appWithError = panelError?.app;
   const editorWorkspace = view.config.workspaces.find((w) =>
     (editor?.kind === "workspace" || editor?.kind === "delete") && w.id === editor.id,
   ) || workspace;
@@ -1412,122 +1455,21 @@ export default function App() {
   };
   return (
     <I18nProvider languageSetting={view.config.settings.language}>
-      <div className="panel" data-active-color={workspace?.color || "blue"} data-apps-view={grouped ? view.tabs.some((tab) => tab.active && Boolean(tab.appId)) : showApps}>
-      {workspaceContextMenu && (() => {
-        const target = view.config.workspaces.find((item) => item.id === workspaceContextMenu.id);
-        return target && <div ref={contextMenuRef} className="menu-content workspace-context-menu"
-          onClick={(event) => { if ((event.target as Element).closest("button")) setWorkspaceContextMenu(undefined); }}>
-          {workspaceMenuItems(target)}
-        </div>;
-      })()}
-      {dockContextMenu && (() => {
-        const { item } = dockContextMenu;
-        return (
-          <div
-            ref={dockContextMenuRef}
-            className="menu-content workspace-context-menu"
-            onClick={(event) => {
-              if ((event.target as Element).closest("button")) setDockContextMenu(undefined);
-            }}
-          >
-            {item.kind === "shortcut" ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setEditor({ kind: "shortcut", workspaceId: item.workspaceId, item: item.shortcut })}
-                >
-                  {t("edit")}
-                </button>
-                {view.config.workspaces.filter((w) => w.id !== item.workspaceId).map((w) => (
-                  <button key={w.id} type="button" onClick={() => void act({
-                    type: "SHORTCUT_MOVE_WORKSPACE", id: item.shortcut.id,
-                    sourceWorkspaceId: item.workspaceId, workspaceId: w.id,
-                  })}>
-                    {t("moveToWorkspace")} <span className="workspace-chip" data-color={w.color}>{w.name}</span>
-                  </button>
-                ))}
-                {item.tabId !== undefined && (
-                  <button
-                    type="button"
-                    onClick={() => void act({ type: "TAB_REMOVE", tabId: item.tabId!, close: true })}
-                  >
-                    {t("close")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => void act({ type: "SHORTCUT_REMOVE", id: item.shortcut.id })}
-                >
-                  {t("unpinTab", { title: item.shortcut.name })}
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void appAction(
-                      item.app,
-                      item.app.status === "ready" || starting.includes(item.app.appId) ? "APP_STOP" : "APP_START",
-                      item.workspaceId,
-                    )
-                  }
-                >
-                  {item.app.status === "ready" || starting.includes(item.app.appId) ? t("stop") : t("start")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void send<{ text: string }>({
-                      type: "NATIVE",
-                      method: "APP_LOGS",
-                      appId: item.app.appId,
-                    })
-                      .then((log) =>
-                        setEditor({
-                          kind: "logs",
-                          name: item.app.displayName,
-                          text: log.text,
-                        }),
-                      )
-                      .catch((e: Error) => setError(e.message));
-                  }}
-                >
-                  {t("logs")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    void send<AppConfig>({
-                      type: "NATIVE",
-                      method: "APP_CONFIG",
-                      appId: item.app.appId,
-                    })
-                      .then((config) => setEditor({ kind: "app", config, workspaceId: item.workspaceId }))
-                      .catch((e: Error) => setError(e.message));
-                  }}
-                >
-                  {t("edit")}
-                </button>
-                {item.tabId !== undefined && (
-                  <button
-                    type="button"
-                    onClick={() => void act({ type: "TAB_REMOVE", tabId: item.tabId!, close: true })}
-                  >
-                    {t("close")}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => void act({ type: "APP_LINK", appId: item.app.appId, workspaceId: item.workspaceId, remove: true })}
-                >
-                  {t("removeAppFromWorkspace", { name: view.config.workspaces.find((w) => w.id === item.workspaceId)?.name || t("workspace") })}
-                </button>
-              </>
-            )}
-          </div>
+      <div className="panel" data-active-color={workspace?.color || "blue"} data-apps-view={grouped ? isAppActive : showApps}>
+      {contextMenu && (() => {
+        const target = contextMenu.target;
+        const items = target.kind === "workspace"
+          ? (() => {
+              const workspace = view.config.workspaces.find((item) => item.id === target.id);
+              return workspace ? workspaceMenuItems(workspace) : null;
+            })()
+          : target.kind === "dock"
+            ? dockMenuItems(target.item)
+            : appMenuItems(target.app, target.workspaceId, target.tabId);
+        return items && (
+          <ContextMenu x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu}>
+            {items}
+          </ContextMenu>
         );
       })()}
       {!grouped && <nav className="workspace-switcher" aria-label={t("workspaces")} ref={workspaceNavRef}>
@@ -1544,11 +1486,7 @@ export default function App() {
               data-has-tabs={hasTabs}
               title={w.name}
               draggable
-              onContextMenu={(event) => {
-                event.preventDefault();
-                contextTriggerRef.current = event.currentTarget;
-                setWorkspaceContextMenu({ id: w.id, x: event.clientX, y: event.clientY });
-              }}
+              onContextMenu={(event) => openContextMenu(event, { kind: "workspace", id: w.id })}
               onDragStart={(e) => e.dataTransfer.setData("workspace", w.id)}
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
@@ -1670,9 +1608,14 @@ export default function App() {
 
 
 
-        {error && !editor && (
+        {panelError && !editor && (
           <div className="error" role="alert">
-            <span>{error}</span>
+            <span>{panelError.message}</span>
+            {appWithError && (
+              <button type="button" onClick={() => void showAppLogs(appWithError)}>
+                {t("viewLogs")}
+              </button>
+            )}
             <Tool label={t("closeError")} icon="close" onClick={() => setError("")} />
           </div>
         )}
@@ -1997,6 +1940,7 @@ export default function App() {
                   workspaceId={editor.workspaceId ?? workspace.id}
                   save={async (config, workspaceId) => {
                     setBusy(true);
+                    setFormError("");
                     try {
                       await send({
                         type: "NATIVE",
@@ -2005,15 +1949,14 @@ export default function App() {
                         config,
                       });
                       // 新建应用时加入所选工作区；编辑已有应用不改动关联。
-                      if (!editor.config && workspaceId)
-                        await act(
-                          {
-                            type: "APP_LINK",
-                            appId: config.appId,
-                            workspaceId,
-                          },
-                          true,
-                        );
+                      if (!editor.config && workspaceId) {
+                        setView(await send<View>({
+                          type: "APP_LINK",
+                          appId: config.appId,
+                          workspaceId,
+                        }));
+                      }
+                      close();
                       await loadApps();
                     } catch (e) {
                       setFormError((e as Error).message);
@@ -2075,90 +2018,177 @@ function AppEditor({
   const [template, setTemplate] = useState("custom");
   const [directory, setDirectory] = useState(config?.workingDirectory || "");
   const [picking, setPicking] = useState(false);
+  const [checkingPorts, setCheckingPorts] = useState(false);
+  const [portErrors, setPortErrors] = useState<Partial<Record<"frontendPort" | "backendPort", number>>>({});
   const [parseError, setParseError] = useState("");
+  const initialEnvironment = { ...config?.environment };
+  delete initialEnvironment.FRONTEND_PORT;
+  delete initialEnvironment.PORT;
   const templates: Record<
     string,
-    { executable: string; args: string; url: string }
+    { executable: string; args: string }
   > = {
     vite: {
       executable: "npm.cmd",
-      args: '["run","dev","--","--host","127.0.0.1","--port","5173","--strictPort"]',
-      url: "http://127.0.0.1:5173",
+      args: '["run","dev","--","--host","127.0.0.1"]',
     },
     next: {
       executable: "npm.cmd",
-      args: '["run","dev","--","--hostname","127.0.0.1","--port","3000"]',
-      url: "",
+      args: '["run","dev","--","--hostname","127.0.0.1"]',
     },
     fastapi: {
       executable: "python.exe",
-      args: '["-m","uvicorn","main:app","--host","127.0.0.1","--port","8000"]',
-      url: "",
+      args: '["-m","uvicorn","main:app","--host","127.0.0.1"]',
     },
   };
   const selected = templates[template];
+  const requiresExecutable = !config && !selected;
+  const requiredMark = <span className="danger" aria-hidden="true"> *</span>;
+  const executableField = (
+    <label>
+      <span>{t("appExecutable")}{requiresExecutable && requiredMark}</span>
+      <input
+        key={template}
+        name="executable"
+        required
+        placeholder="npm.cmd"
+        defaultValue={config?.executable || selected?.executable}
+      />
+    </label>
+  );
+  const portFields = [
+    { name: "frontendPort", label: "appFrontendPort", value: config?.environment?.FRONTEND_PORT },
+    { name: "backendPort", label: "appBackendPort", value: config?.environment?.PORT },
+  ] as const;
+  const portInputs = portFields.map(({ name, label, value }) => (
+    <label key={name}>
+      {t(label)}
+      <input
+        name={name}
+        type="number"
+        min={1}
+        max={65535}
+        step={1}
+        placeholder={t("appPortDefault")}
+        defaultValue={value}
+        aria-invalid={Boolean(portErrors[name])}
+        aria-describedby={portErrors[name] ? `app-${name}-error` : undefined}
+        onInput={() => setPortErrors((previous) => ({ ...previous, [name]: undefined }))}
+      />
+      {portErrors[name] && (
+        <span id={`app-${name}-error`} className="danger" role="alert">
+          {t("appPortUnavailable", { port: portErrors[name] })}
+        </span>
+      )}
+    </label>
+  ));
   return (
     <form
-      key={template}
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        const d = new FormData(e.currentTarget);
-        let args: unknown;
+        if (busy || checkingPorts) return;
+        const form = e.currentTarget;
+        const d = new FormData(form);
+        let args: string[];
         let environment: Record<string, string>;
         try {
-          args = JSON.parse(String(d.get("args")));
-          environment = JSON.parse(
-            String(d.get("environment") || "{}"),
-          ) as Record<string, string>;
+          const parsed: unknown = JSON.parse(String(d.get("args")).trim() || "[]");
+          if (!Array.isArray(parsed) || !parsed.every((arg) => typeof arg === "string")) {
+            throw new Error();
+          }
+          args = parsed;
         } catch {
-          setParseError(t("appJsonError"));
+          setParseError(t("appArgsError"));
           return;
         }
+        try {
+          const parsed: unknown = JSON.parse(
+            String(d.get("environment")).trim() || "{}",
+          );
+          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+              !Object.values(parsed).every((value) => typeof value === "string")) {
+            throw new Error();
+          }
+          environment = parsed as Record<string, string>;
+        } catch {
+          setParseError(t("appEnvError"));
+          return;
+        }
+        const frontendPort = d.get("frontendPort") ? String(Number(d.get("frontendPort"))) : "";
+        const backendPort = d.get("backendPort") ? String(Number(d.get("backendPort"))) : "";
+        const ports = [...new Set([frontendPort, backendPort].filter(Boolean).map(Number))];
         setParseError("");
-        void save({
+        setPortErrors({});
+        if (ports.length > 0) {
+          setCheckingPorts(true);
+          try {
+            const unavailable = await send<number[]>({ type: "NATIVE", method: "APP_CHECK_PORTS", ports });
+            if (!form.isConnected) return;
+            const errors: typeof portErrors = {};
+            let firstInvalid: HTMLInputElement | undefined;
+            for (const { name } of portFields) {
+              const input = form.elements.namedItem(name) as HTMLInputElement;
+              if (input.value !== d.get(name)) return;
+              if (unavailable.includes(input.valueAsNumber)) {
+                errors[name] = input.valueAsNumber;
+                firstInvalid ??= input;
+              }
+            }
+            if (firstInvalid) {
+              setPortErrors(errors);
+              const options = firstInvalid.closest("details");
+              if (options) options.open = true;
+              firstInvalid.focus();
+              return;
+            }
+          } catch {
+            setParseError(t("appPortCheckFailed"));
+            return;
+          } finally {
+            setCheckingPorts(false);
+          }
+        }
+        if (frontendPort) environment.FRONTEND_PORT = frontendPort;
+        else delete environment.FRONTEND_PORT;
+        if (backendPort) environment.PORT = backendPort;
+        else delete environment.PORT;
+
+        let previewUrl = String(d.get("url")).trim();
+        let healthUrl = String(d.get("health")).trim();
+        if (frontendPort && frontendPort !== (config?.environment?.FRONTEND_PORT || "")) {
+          const address = new URL(previewUrl || "http://127.0.0.1");
+          address.port = frontendPort;
+          previewUrl = address.toString();
+        } else if (!frontendPort && config?.environment?.FRONTEND_PORT && previewUrl === config.previewUrl) {
+          previewUrl = "";
+        }
+        if (backendPort && healthUrl && backendPort !== (config?.environment?.PORT || "")) {
+          const address = new URL(healthUrl);
+          address.port = backendPort;
+          healthUrl = address.toString();
+        } else if (!backendPort && config?.environment?.PORT && healthUrl === config.healthUrl) {
+          healthUrl = "";
+        }
+        await save({
           appId: config?.appId || crypto.randomUUID(),
           displayName: String(d.get("name")),
           workingDirectory: String(d.get("directory")),
           executable: String(d.get("executable")),
-          arguments: args as string[],
-          previewUrl: String(d.get("url")),
-          healthUrl: String(d.get("health")),
+          arguments: args,
+          previewUrl,
+          healthUrl,
           startupTimeoutMs: Number(d.get("timeout")) * 1000,
           environment,
           approvedByUser: true,
         }, config ? undefined : String(d.get("workspace") || "") || undefined);
       }}
     >
-      {!config && (
-        <label>
-          {t("appType")}
-          <select
-            value={template}
-            onChange={(e) => setTemplate(e.target.value)}
-          >
-            <option value="custom">{t("appTypeCustom")}</option>
-            <option value="vite">Vite</option>
-            <option value="next">Next.js</option>
-            <option value="fastapi">FastAPI</option>
-          </select>
-        </label>
-      )}
-      {!config && workspaces.length > 0 && (
-        <label>
-          {t("appWorkspace")}
-          <select name="workspace" defaultValue={workspaceId || workspaces[0].id}>
-            {workspaces.map((w) => (
-              <option value={w.id} key={w.id}>{w.name}</option>
-            ))}
-          </select>
-        </label>
-      )}
       <label>
-        {t("name")}
+        <span>{t("name")}{requiredMark}</span>
         <input name="name" required defaultValue={config?.displayName} />
       </label>
       <div className="directory-group">
-        <label htmlFor="app-directory">{t("appDirectory")}</label>
+        <label htmlFor="app-directory">{t("appDirectory")}{requiredMark}</label>
         <div className="directory-field">
         <input id="app-directory" name="directory" required placeholder="D:\Projects\my-app" value={directory} onChange={(e) => setDirectory(e.target.value)} />
         <button type="button" disabled={picking} onClick={async () => {
@@ -2175,47 +2205,70 @@ function AppEditor({
         }}>{picking ? t("browsing") : t("browse")}</button>
         </div>
       </div>
-      <label>
-        {t("appExecutable")}
-        <input
-          name="executable"
-          required
-          placeholder="npm.cmd"
-          defaultValue={config?.executable || selected?.executable}
-        />
-      </label>
-      <label>
-        {t("appArgs")}
-        <textarea
-          name="args"
-          required
-          rows={3}
-          spellCheck={false}
-          defaultValue={
-            JSON.stringify(config?.arguments) || selected?.args || "[]"
-          }
-          onChange={(e) => e.currentTarget.setCustomValidity("")}
-        />
-      </label>
-      <label>
-        {t("appUrl")}
-        <input
-          name="url"
-          type="url"
-          placeholder={t("appUrlPlaceholder")}
-          defaultValue={config?.previewUrl || selected?.url}
-        />
-      </label>
-      <p className="muted">{t("appPortTip")}</p>
-      <details>
+      {requiresExecutable && executableField}
+      {config && portInputs}
+      <details onInvalidCapture={(e) => {
+        e.currentTarget.open = true;
+      }}>
         <summary>{t("appStartupOptions")}</summary>
+        {!config && (
+          <label>
+            {t("appType")}
+            <select
+              value={template}
+              onChange={(e) => {
+                setTemplate(e.target.value);
+                setParseError("");
+              }}
+            >
+              <option value="custom">{t("appTypeCustom")}</option>
+              <option value="vite">Vite</option>
+              <option value="next">Next.js</option>
+              <option value="fastapi">FastAPI</option>
+            </select>
+          </label>
+        )}
+        {!config && workspaces.length > 0 && (
+          <label>
+            {t("appWorkspace")}
+            <select name="workspace" defaultValue={workspaceId || workspaces[0].id}>
+              {workspaces.map((w) => (
+                <option value={w.id} key={w.id}>{w.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!requiresExecutable && executableField}
+        {!config && portInputs}
+        <label>
+          {t("appArgs")}
+          <textarea
+            key={template}
+            name="args"
+            rows={2}
+            spellCheck={false}
+            placeholder={t("appArgsPlaceholder")}
+            defaultValue={config?.arguments?.length
+              ? JSON.stringify(config.arguments)
+              : selected?.args}
+          />
+        </label>
+        <label>
+          {t("appUrl")}
+          <input
+            name="url"
+            type="url"
+            placeholder={t("appUrlPlaceholder")}
+            defaultValue={config?.previewUrl}
+          />
+        </label>
         <label>
           {t("appEnv")}
           <textarea
             name="environment"
             rows={3}
             spellCheck={false}
-            defaultValue={JSON.stringify(config?.environment || {})}
+            defaultValue={JSON.stringify(initialEnvironment)}
           />
         </label>
         <label>
@@ -2238,13 +2291,13 @@ function AppEditor({
           <button
             type="button"
             className="danger"
-            disabled={busy}
+            disabled={busy || checkingPorts}
             onClick={() => void remove()}
           >
             {t("deleteApp")}
           </button>
         )}
-        <button className="primary" disabled={busy}>
+        <button className="primary" disabled={busy || checkingPorts}>
           {t("save")}
         </button>
       </div>

@@ -43,8 +43,7 @@ export function workspaceRows(
 ): WorkspaceRow[] {
   const workspacePinned = pinned.filter((item) => item.workspaceId === workspaceId);
   const page = pageRows(
-    // 本地应用管理页是全局标签，即使被手工拖进分组也不作为工作区普通页面。
-    tabs.filter((tab) => tab.workspaceId === workspaceId && !tab.appId),
+    tabs.filter((tab) => tab.workspaceId === workspaceId),
     workspacePinned,
     saved.filter((tab) => tab.workspaceId === workspaceId),
   );

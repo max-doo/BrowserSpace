@@ -61,6 +61,9 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
     windowId = Number(envelope.windowId);
   const run = async () => {
     if (action.type === "NATIVE") {
+      if (action.method === "APP_CHECK_PORTS") {
+        return native<number[]>(action.method, { ports: action.ports });
+      }
       if (action.method === "APP_START") {
         const config = await enqueue(() => service.config());
         if (
@@ -91,7 +94,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
         )
           throw new Error("请先将应用添加到工作区");
         await enqueue(() =>
-          service.openApp(windowId, action.appId!, result.previewUrl),
+          service.openApp(windowId, action.appId!, result.previewUrl, action.openInWorkspace ? action.workspaceId : undefined),
         );
       } else if (action.method === "APP_STOP") {
         await enqueue(() => service.closeApp(action.appId!));

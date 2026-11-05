@@ -102,9 +102,11 @@ describe("工作区页面行混合排序", () => {
     expect(rows[1]).toEqual({ kind: "page", shortcut: pinned, tab: tab(1, pinned.url) });
   });
 
-  it("本地应用管理页不作为工作区普通标签行", () => {
+  it("加入工作区的应用页面和启动入口分别显示", () => {
     const appTab = { ...tab(1, "http://127.0.0.1:5173/"), appId: "app-1" };
     expect(workspaceRows([appTab], [], [], [app("app-1")], "w"))
+      .toEqual([{ kind: "app", appId: "app-1" }, { kind: "page", tab: appTab }]);
+    expect(workspaceRows([{ ...appTab, workspaceId: undefined }], [], [], [app("app-1")], "w"))
       .toEqual([{ kind: "app", appId: "app-1" }]);
   });
 
