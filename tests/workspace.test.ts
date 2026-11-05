@@ -246,6 +246,24 @@ describe("工作区持久化和分组", () => {
     saved = await f.service.config();
     expect(saved.shortcuts.filter((s) => s.workspaceId === first).map((s) => s.id)).toEqual([a.id, b.id, c.id]);
   });
+  it("移动固定页面保留原标签、顺序和信息，并拒绝目标重复网址", async () => {
+    const f = fixture();
+    const first = (await f.service.view(1)).activeId;
+    await f.service.add(1, first, 1);
+    let view = await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: first, name: "固定", url: f.tabs[0].url, tabId: 1 }, 1);
+    const shortcut = view.config.shortcuts[0];
+    const second = (await f.service.execute({ type: "WORKSPACE_SAVE", name: "第二", color: "green" }, 1)).activeId;
+    await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: second, name: "重复", url: shortcut.url }, 1);
+    await expect(f.service.execute({ type: "SHORTCUT_MOVE_WORKSPACE", id: shortcut.id, sourceWorkspaceId: first, workspaceId: second }, 1)).rejects.toThrow("该网址已在目标工作区固定");
+    const duplicate = (await f.service.config()).shortcuts.find((item) => item.workspaceId === second)!;
+    await f.service.execute({ type: "SHORTCUT_REMOVE", id: duplicate.id }, 1);
+    view = await f.service.execute({ type: "SHORTCUT_MOVE_WORKSPACE", id: shortcut.id, sourceWorkspaceId: first, workspaceId: second }, 1);
+    expect(view.config.shortcuts.find((item) => item.id === shortcut.id)).toEqual({ ...shortcut, workspaceId: second });
+    expect(view.tabs.find((tab) => tab.id === 1)?.workspaceId).toBe(first);
+    expect(view.tabs.find((tab) => tab.id === 1)?.shortcutId).toBeUndefined();
+    expect(view.config.workspaces.find((item) => item.id === second)?.pageOrder).toContain(`shortcut:${shortcut.id}`);
+    await expect(f.service.execute({ type: "SHORTCUT_MOVE_WORKSPACE", id: shortcut.id, sourceWorkspaceId: first, workspaceId: second }, 1)).rejects.toThrow("所属工作区已发生变化");
+  });
   it("固定页面与本地应用可在同一工作区交错排序并持久保存", async () => {
     const f = fixture();
     const first = (await f.service.view(1)).activeId;
@@ -1327,6 +1345,18 @@ describe("浏览器分组双向同步", () => {
     expect(view.config.workspaces).toHaveLength(1);
     expect(view.config.workspaces[0]).toMatchObject({ name: "工作区", color: "blue" });
     expect(view.activeId).toBe(id);
+  });
+  it.each([false, true])("侧栏关闭最后一页不生成整组归档（固定=%s）", async (pinned) => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    if (pinned) await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: id, name: "Example", url: "https://example.org/", tabId: 1 }, 1);
+    const group = structuredClone(f.groups.find((g) => g.id === 10)!);
+    await f.service.execute({ type: "TAB_REMOVE", tabId: 1, close: true }, 1);
+    await f.service.removeGroup(group as chrome.tabGroups.TabGroup);
+    const view = await f.service.view(1);
+    expect(view.tabs.some((tab) => tab.id === 1)).toBe(false);
+    expect(view.savedTabs).toEqual([]);
+    expect(view.config.shortcuts).toHaveLength(pinned ? 1 : 0);
   });
   it("同一工作区在其他窗口仍有分组时保留工作区和固定入口", async () => {
     const f = fixture(), id = (await f.service.view(1)).activeId;

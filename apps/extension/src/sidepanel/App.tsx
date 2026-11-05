@@ -60,8 +60,13 @@ export function Icon({ name, size = 15, strokeWidth = 1.8 }: { name: IconName; s
   const LucideIcon = icons[name];
   return <LucideIcon size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
 }
-function TabIcon({ src, pageUrl, storedImage, fallbackSrc, revision = 0 }: { src?: string; pageUrl?: string; storedImage?: string; fallbackSrc?: string; revision?: number }) {
-  const [failedSources, setFailedSources] = useState<string[]>([]);
+function TabIcon({ src, pageUrl, storedImage, fallbackSrc, revision = 0, dock = false }: { src?: string; pageUrl?: string; storedImage?: string; fallbackSrc?: string; revision?: number; dock?: boolean }) {
+  const [failures, setFailures] = useState<{ revision: number; sources: string[] }>({ revision, sources: [] });
+  const [loaded, setLoaded] = useState<{ source: string; pageUrl?: string }>();
+  const failedSources = failures.revision === revision ? failures.sources : [];
+  const fail = (source: string) => setFailures((previous) => ({
+    revision, sources: [...(previous.revision === revision ? previous.sources : []), source],
+  }));
   let cached: string | undefined;
   if (extension && pageUrl) {
     const url = new URL(chrome.runtime.getURL("/_favicon/"));
@@ -70,9 +75,18 @@ function TabIcon({ src, pageUrl, storedImage, fallbackSrc, revision = 0 }: { src
     if (revision) url.searchParams.set("v", String(revision));
     cached = url.toString();
   }
-  const source = [src, storedImage, cached, fallbackSrc].find((candidate) => candidate && !failedSources.includes(candidate));
+  const source = [storedImage, src, cached, fallbackSrc].find((candidate) => candidate && !failedSources.includes(candidate));
+  const previous = loaded && sameOrigin(loaded.pageUrl, pageUrl) ? loaded.source : undefined;
+  if (dock) return (
+    <span className="dock-icon">
+      {!previous && (!source || loaded?.source !== source) && <span className={`dock-icon-placeholder${source ? " is-loading" : ""}`}><Icon name="tab" /></span>}
+      {previous && previous !== source && <img className="favicon" src={previous} alt="" onError={() => setLoaded(undefined)} />}
+      {source && <img className="favicon" src={source} alt="" style={{ visibility: loaded?.source === source ? "visible" : "hidden" }}
+        onLoad={() => setLoaded({ source, pageUrl })} onError={() => fail(source)} />}
+    </span>
+  );
   return source ? (
-    <img className="favicon" src={source} alt="" onError={() => setFailedSources((failed) => [...failed, source])} />
+    <img className="favicon" src={source} alt="" onError={() => fail(source)} />
   ) : (
     <Icon name="tab" />
   );
@@ -425,6 +439,23 @@ export default function App() {
     return () => observer.disconnect();
   }, [view?.activeId, view?.config.workspaces, showApps, grouped, updateWorkspaceOverflow]);
   const [workspaceContextMenu, setWorkspaceContextMenu] = useState<{ id: string; x: number; y: number }>();
+  const [hoveredDockItem, setHoveredDockItem] = useState<{ workspaceId: string; name: string; item: HTMLElement }>();
+  const dockItemNameRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const label = dockItemNameRef.current;
+    if (!hoveredDockItem || !label || !label.parentElement) return;
+    const positionLabel = () => {
+      const row = label.parentElement;
+      if (!row) return;
+      const itemRect = hoveredDockItem.item.getBoundingClientRect();
+      const rowRect = row.getBoundingClientRect();
+      const centeredLeft = itemRect.left + itemRect.width / 2 - rowRect.left - label.offsetWidth / 2;
+      label.style.left = `${Math.max(0, Math.min(centeredLeft, row.clientWidth - label.offsetWidth))}px`;
+    };
+    positionLabel();
+    window.addEventListener("resize", positionLabel);
+    return () => window.removeEventListener("resize", positionLabel);
+  }, [hoveredDockItem]);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const contextTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -875,7 +906,7 @@ export default function App() {
       onDragStart: (event: ReactDragEvent<HTMLElement>) => {
         event.dataTransfer.setData("page", key);
         event.dataTransfer.setData("sourceWorkspace", workspaceId);
-        // 合并了打开标签的固定页仍可拖到其他工作区。
+        // 标签信息用于区分其他拖动操作。
         if (tabId !== undefined) event.dataTransfer.setData("tab", String(tabId));
         event.dataTransfer.effectAllowed = "move";
         setDraggingPage({ key, workspaceId });
@@ -907,7 +938,7 @@ export default function App() {
         const source = event.dataTransfer.getData("page");
         if (!source) return;
         setPageDrop(undefined);
-        // 跨工作区的落点交给外层分组处理（合并了标签时移动标签），不能在这里吞掉。
+        // 跨工作区的落点交给外层分组处理。
         if (event.dataTransfer.getData("sourceWorkspace") !== workspaceId) return;
         event.preventDefault();
         event.stopPropagation();
@@ -1061,7 +1092,9 @@ export default function App() {
   const renderWorkspace = (workspace: Workspace, heading = true) => {
     const tabs = view.tabs.filter((t) => t.workspaceId === workspace.id);
     const shortcuts = view.config.shortcuts.filter((s) => s.workspaceId === workspace.id);
-    const savedTabs = view.savedTabs.filter((tab) => tab.workspaceId === workspace.id);
+    const savedTabs = pageRows(tabs.filter((tab) => !tab.appId), shortcuts,
+      view.savedTabs.filter((tab) => tab.workspaceId === workspace.id))
+      .flatMap((row) => row.savedTab ? [row.savedTab] : []);
 
     // Dock 上的固定网页：遍历 shortcuts，查找其在当前工作区是否有打开的 tab
     const pinnedItems = shortcuts.map((shortcut) => {
@@ -1087,15 +1120,17 @@ export default function App() {
         </div>
         }
         {hasDock && (
-          <div className="app-dock" role="toolbar" aria-label="App Dock">
+          <div className="app-dock-container">
+          <div className="app-dock" role="toolbar" aria-label="App Dock" onMouseLeave={() => setHoveredDockItem(undefined)}>
             {pinnedItems.map(({ shortcut: pinned, tab: tabItem }) => {
               const isRunning = Boolean(tabItem);
               const isActive = Boolean(tabItem?.active);
               return (
                 <div
                   key={`dock:shortcut:${pinned.id}`}
-                  className={`dock-item${isActive ? " is-active" : isRunning ? " is-running" : ""}${pageDropClass("shortcut", pinned.id, workspace.id)}`}
-                  title={`${pinned.name}${isRunning ? "" : " (未打开)"}`}
+                  className={`dock-item${isRunning ? " is-running" : ""}${isActive ? " is-active" : ""}${pageDropClass("shortcut", pinned.id, workspace.id)}`}
+                  aria-label={pinned.name}
+                  onMouseEnter={(event) => setHoveredDockItem({ workspaceId: workspace.id, name: pinned.name, item: event.currentTarget })}
                   onClick={() => {
                     if (tabItem) void act({ type: "TAB_FOCUS", tabId: tabItem.id });
                     else void act({ type: "SHORTCUT_OPEN", id: pinned.id });
@@ -1111,7 +1146,7 @@ export default function App() {
                   {...pageDragProps("shortcut", pinned.id, workspace.id, tabItem?.id)}
                 >
                   <TabIcon
-                    key={`${tabItem?.id ?? "closed"}:${iconRevisions[pinned.url || tabItem?.url || ""] || 0}`}
+                    dock
                     src={tabItem?.favicon}
                     pageUrl={pinned.url}
                     fallbackSrc={sameOrigin(view.iconSources[`page:${pinned.id}`]?.pageUrl, pinned.url)
@@ -1132,8 +1167,9 @@ export default function App() {
               return (
                 <div
                   key={`dock:app:${app.appId}`}
-                  className={`dock-item${isActive ? " is-active" : isRunning ? " is-running" : ""}${pageDropClass("app", app.appId, workspace.id)}`}
-                  title={`${app.displayName}${isRunning ? "" : " (未启动)"}`}
+                  className={`dock-item${isRunning ? " is-running" : ""}${isActive ? " is-active" : ""}${pageDropClass("app", app.appId, workspace.id)}`}
+                  aria-label={app.displayName}
+                  onMouseEnter={(event) => setHoveredDockItem({ workspaceId: workspace.id, name: app.displayName, item: event.currentTarget })}
                   onClick={() => {
                     if (tab && app.status === "ready" && sameOrigin(tab.url, app.previewUrl)) {
                       void act({ type: "TAB_FOCUS", tabId: tab.id });
@@ -1152,7 +1188,7 @@ export default function App() {
                   {...pageDragProps("app", app.appId, workspace.id)}
                 >
                   <TabIcon
-                    key={`${tab?.id ?? "closed"}:${iconRevisions[tab?.url || app.previewUrl] || 0}`}
+                    dock
                     src={tab?.favicon}
                     pageUrl={app.previewUrl || tab?.url}
                     storedImage={sameOrigin(view.iconSources[`app:${app.appId}`]?.pageUrl, app.previewUrl)
@@ -1174,6 +1210,12 @@ export default function App() {
             >
               <Icon name="plus" size={13} />
             </button>
+          </div>
+          {hoveredDockItem?.workspaceId === workspace.id && (
+            <div className="dock-item-name" aria-hidden="true">
+              <span ref={dockItemNameRef}>{hoveredDockItem.name}</span>
+            </div>
+          )}
           </div>
         )}
         <section aria-label={t("tabsSection")} className="tabs">
@@ -1396,6 +1438,14 @@ export default function App() {
                 >
                   {t("edit")}
                 </button>
+                {view.config.workspaces.filter((w) => w.id !== item.workspaceId).map((w) => (
+                  <button key={w.id} type="button" onClick={() => void act({
+                    type: "SHORTCUT_MOVE_WORKSPACE", id: item.shortcut.id,
+                    sourceWorkspaceId: item.workspaceId, workspaceId: w.id,
+                  })}>
+                    {t("moveToWorkspace")} <span className="workspace-chip" data-color={w.color}>{w.name}</span>
+                  </button>
+                ))}
                 {item.tabId !== undefined && (
                   <button
                     type="button"
@@ -1504,7 +1554,11 @@ export default function App() {
               onDrop={(e) => {
                 e.preventDefault();
                 const tabId = e.dataTransfer.getData("tab");
-                if (tabId)
+                const page = e.dataTransfer.getData("page");
+                const source = e.dataTransfer.getData("sourceWorkspace");
+                if (page.startsWith("shortcut:") && source && source !== w.id)
+                  void act({ type: "SHORTCUT_MOVE_WORKSPACE", id: page.slice("shortcut:".length), sourceWorkspaceId: source, workspaceId: w.id });
+                else if (tabId && !page)
                   void act({
                     type: "TAB_MOVE_WORKSPACE",
                     workspaceId: w.id,
@@ -1589,7 +1643,9 @@ export default function App() {
                   const rect = event.currentTarget.getBoundingClientRect();
                   ids.splice(ids.indexOf(item.id) + (event.clientY > rect.top + rect.height / 2 ? 1 : 0), 0, from);
                   void act({ type: "WORKSPACE_REORDER", ids });
-                } else if (tabId && source && source !== item.id) {
+                } else if (event.dataTransfer.getData("page").startsWith("shortcut:") && source && source !== item.id) {
+                  void act({ type: "SHORTCUT_MOVE_WORKSPACE", id: event.dataTransfer.getData("page").slice("shortcut:".length), sourceWorkspaceId: source, workspaceId: item.id });
+                } else if (tabId && !event.dataTransfer.getData("page") && source && source !== item.id) {
                   void act({ type: "TAB_MOVE_WORKSPACE", workspaceId: item.id, sourceWorkspaceId: source, tabId: Number(tabId) });
                 }
               }}>

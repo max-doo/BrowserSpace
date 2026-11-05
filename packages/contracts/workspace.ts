@@ -127,6 +127,7 @@ export type Action =
       tabId?: number;
     }
   | { type: "PAGE_MOVE"; workspaceId: string; source: string; target: string; after: boolean }
+  | { type: "SHORTCUT_MOVE_WORKSPACE"; id: string; sourceWorkspaceId: string; workspaceId: string }
   | { type: "SHORTCUT_REMOVE"; id: string }
   | { type: "SHORTCUT_OPEN"; id: string }
   | { type: "WORKSPACE_RESTORE"; id: string }
@@ -293,6 +294,7 @@ export function isAction(input: unknown): input is Action {
     GROUP_IMPORT: ["groupId"],
     SHORTCUT_SAVE: ["id", "workspaceId", "name", "url", "tabId"],
     PAGE_MOVE: ["workspaceId", "source", "target", "after"],
+    SHORTCUT_MOVE_WORKSPACE: ["id", "sourceWorkspaceId", "workspaceId"],
     SHORTCUT_REMOVE: ["id"],
     SHORTCUT_OPEN: ["id"],
     WORKSPACE_RESTORE: ["id"],
@@ -367,6 +369,8 @@ export function isAction(input: unknown): input is Action {
         parsePageKey(a.target as string) !== undefined &&
         typeof a.after === "boolean"
       );
+    case "SHORTCUT_MOVE_WORKSPACE":
+      return str("id") && str("sourceWorkspaceId") && str("workspaceId");
     case "SHORTCUT_SAVE":
       return str("id", true) && str("workspaceId") && str("name") && str("url") && int("tabId", true);
     case "SETTINGS": {

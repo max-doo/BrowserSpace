@@ -995,11 +995,34 @@ export class WorkspaceService {
         await this.saveClosedGroups(session);
         break;
       }
-      case "TAB_REMOVE":
-        requireTab(action.tabId);
-        if (action.close) await this.api.tabs.remove(action.tabId);
-        else await this.api.tabs.ungroup(action.tabId);
+      case "TAB_REMOVE": {
+        const tab = requireTab(action.tabId);
+        if (action.close) {
+          // 最后一页关闭会移除 Chrome 分组，但单页关闭不应被当作整组归档。
+          const lastInGroup = tab.workspaceId && tab.groupId !== -1 &&
+            !view.tabs.some((other) => other.groupId === tab.groupId && other.id !== tab.id);
+          const key = `${windowId}:${tab.workspaceId}`;
+          const previousClosed = session.closedGroups[key];
+          if (lastInGroup) {
+            session.closedGroups[key] = {
+              workspaceId: tab.workspaceId!, windowId, groupId: tab.groupId,
+              urls: [], closedAt: Date.now(), eligible: false,
+            };
+            await this.saveClosedGroups(session);
+          }
+          try {
+            await this.api.tabs.remove(action.tabId);
+          } catch (error) {
+            if (lastInGroup) {
+              if (previousClosed) session.closedGroups[key] = previousClosed;
+              else delete session.closedGroups[key];
+              await this.saveClosedGroups(session);
+            }
+            throw error;
+          }
+        } else await this.api.tabs.ungroup(action.tabId);
         break;
+      }
       case "TAB_MOVE":
         requireTab(action.tabId);
         await this.api.tabs.move(action.tabId, { index: action.index });
@@ -1106,6 +1129,33 @@ export class WorkspaceService {
           );
           await this.save(config, session);
         }
+        break;
+      }
+      case "SHORTCUT_MOVE_WORKSPACE": {
+        const source = requireWorkspace(action.sourceWorkspaceId);
+        const target = requireWorkspace(action.workspaceId);
+        const shortcut = config.shortcuts.find((item) => item.id === action.id);
+        if (!shortcut || shortcut.workspaceId !== source.id)
+          throw new Error("固定页面不存在或所属工作区已发生变化，请刷新后重试");
+        if (source.id === target.id) break;
+        if (config.shortcuts.some((item) => item.workspaceId === target.id && item.url === shortcut.url))
+          throw new Error("该网址已在目标工作区固定");
+        const targetOrder = orderedPageKeys(config.shortcuts, config.apps, target.id, target.pageOrder);
+        source.pageOrder = source.pageOrder?.filter((key) => key !== `shortcut:${shortcut.id}`);
+        target.pageOrder = [...targetOrder, `shortcut:${shortcut.id}`];
+        shortcut.workspaceId = target.id;
+        config.shortcuts = [...config.shortcuts.filter((item) => item.id !== shortcut.id), shortcut];
+        for (const key of Object.keys(session.opened))
+          if (key.slice(key.indexOf(":") + 1) === shortcut.id) delete session.opened[key];
+        const saved = await this.savedTabs();
+        for (const tab of saved) {
+          if (tab.shortcutId === shortcut.id) {
+            delete tab.shortcutId;
+            delete tab.shortcutUrl;
+          }
+        }
+        await this.api.storage.local.set({ savedTabs: saved });
+        await this.save(config, session);
         break;
       }
       case "SHORTCUT_REMOVE":

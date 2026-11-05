@@ -23,6 +23,8 @@
   /* Neutral Grayscale Pin (No Pure Black / Pure White) */
   --pin-color: #9aa2b1;
   --pin-color-hover: #d1d5db;
+  --active-line: var(--accent);
+  --active-glow: rgba(96, 165, 250, 0.45);
 
   /* Workspace Color Tokens - Dark Mode Defaults */
   --ws-purple-dot: #c084fc;
@@ -96,6 +98,8 @@
 
     --pin-color: #64748b;
     --pin-color-hover: #334155;
+    --active-line: var(--accent);
+    --active-glow: rgba(37, 99, 235, 0.28);
 
     --ws-purple-dot: #9333ea;
     --ws-purple-bg: rgba(147, 51, 234, 0.09);
@@ -564,40 +568,64 @@ main {
 
 
 /* ==========================================================================
-   App Launcher Dock (方案 3：扁平发射坞，零容器嵌套)
+   App Launcher Dock (裸图标，零容器嵌套，无Padding)
    ========================================================================== */
+.app-dock-container {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+}
 .app-dock {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 0 8px;
+  gap: 10px;
+  padding: 6px 4px 8px;
   overflow-x: auto;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 8px;
+}
+.dock-item-name {
+  position: relative;
+  height: 18px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.dock-item-name span {
+  position: absolute;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: left 0.16s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-item-name span {
+    transition: none;
+  }
 }
 .app-dock::-webkit-scrollbar {
   display: none;
 }
 .app-dock .dock-item {
   position: relative;
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--line);
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: transparent;
+  border: none;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   cursor: pointer;
   padding: 0;
-  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.15s ease;
   color: inherit;
+  outline: none;
 }
 .app-dock .dock-item:hover {
-  background: var(--surface-hover);
-  border-color: rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px) scale(1.08);
+}
+.app-dock .dock-item:active {
+  transform: translateY(0) scale(0.95);
 }
 .app-dock .dock-item[draggable="true"] {
   cursor: grab;
@@ -608,46 +636,73 @@ main {
 .app-dock .dock-item.page-drop-before::before {
   content: "";
   position: absolute;
-  left: -4px;
+  left: -5px;
   top: 2px;
   bottom: 2px;
   width: 2px;
-  background: var(--accent);
+  background: var(--active-line, var(--accent));
   border-radius: 2px;
   pointer-events: none;
 }
 .app-dock .dock-item.page-drop-after::after {
   content: "";
   position: absolute;
-  right: -4px;
+  right: -5px;
   top: 2px;
   bottom: 2px;
   width: 2px;
-  background: var(--accent);
+  background: var(--active-line, var(--accent));
   border-radius: 2px;
   pointer-events: none;
 }
-/* 常规图标状态：不显灰、不减淡，常规实体图标 */
-.app-dock .dock-item {
-  opacity: 1;
-  filter: none;
+
+/* 图片加载中或不可用时保留图标位置。 */
+.app-dock .dock-icon {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
 }
-/* 打开高亮状态 (后台运行) */
-.app-dock .dock-item.is-running {
-  background: rgba(255, 255, 255, 0.09);
-  border-color: rgba(255, 255, 255, 0.28);
+.app-dock .dock-icon > * {
+  grid-area: 1 / 1;
 }
-/* 打开高亮状态 (当前前台激活) */
-.app-dock .dock-item.is-active {
-  background: var(--active-glow, var(--ws-blue-bg));
-  border-color: var(--active-line, var(--ws-blue-dot));
-  box-shadow: 0 0 8px var(--active-glow, rgba(96, 165, 250, 0.25));
+.app-dock .dock-icon-placeholder {
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+}
+.app-dock .dock-icon-placeholder.is-loading {
+  opacity: 0;
+  animation: dock-placeholder-appear 0s 150ms forwards;
+}
+@keyframes dock-placeholder-appear {
+  to { opacity: 1; }
+}
+.app-dock .dock-item .favicon {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  object-fit: contain;
+  display: block;
+}
+.app-dock .dock-item svg {
+  width: 22px;
+  height: 22px;
+  display: block;
 }
 
-.app-dock .dock-item .favicon,
-.app-dock .dock-item svg {
-  width: 17px;
-  height: 17px;
+/* 已经打开的应用：完全不透明清晰显示（不带多余外发光） */
+.app-dock .dock-item.is-running,
+.app-dock .dock-item.is-active {
+  opacity: 1;
+}
+
+/* 未打开的应用状态：降低透明度，与打开的应用形成明显区别，hover 交互时提亮 */
+.app-dock .dock-item:not(.is-running):not(.is-active) {
+  opacity: 0.38;
+}
+.app-dock .dock-item:not(.is-running):not(.is-active):hover {
+  opacity: 0.8;
 }
 .app-dock .dock-item .local-badge {
   position: absolute;
@@ -695,19 +750,30 @@ main {
   color: #fff;
   border-color: rgba(255, 255, 255, 0.25);
 }
-.grouped-view .app-dock {
-  padding: 2px 0 6px;
+.grouped-view .app-dock-container {
   margin-bottom: 4px;
 }
-.grouped-view .app-dock .dock-item {
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
+.grouped-view .app-dock {
+  padding: 3px 2px 6px;
+  gap: 8px;
 }
-.grouped-view .app-dock .dock-item .favicon,
+.grouped-view .app-dock .dock-item {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+}
+.grouped-view .app-dock .dock-icon {
+  width: 22px;
+  height: 22px;
+}
+.grouped-view .app-dock .dock-item .favicon {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+}
 .grouped-view .app-dock .dock-item svg {
-  width: 14px;
-  height: 14px;
+  width: 18px;
+  height: 18px;
 }
 .grouped-view .app-dock .dock-item .local-badge {
   font-size: 7px;
@@ -721,21 +787,6 @@ main {
 }
 
 @media (prefers-color-scheme: light) {
-  .app-dock .dock-item {
-    background: rgba(0, 0, 0, 0.03);
-    border-color: rgba(0, 0, 0, 0.1);
-  }
-  .app-dock .dock-item:hover {
-    background: rgba(0, 0, 0, 0.06);
-    border-color: rgba(0, 0, 0, 0.2);
-  }
-  .app-dock .dock-item.is-running {
-    background: rgba(0, 0, 0, 0.05);
-    border-color: rgba(0, 0, 0, 0.16);
-  }
-  .app-dock .dock-item.is-dormant {
-    border-color: rgba(0, 0, 0, 0.15);
-  }
   .app-dock .dock-item .local-badge {
     background: #ffffff;
     border-color: rgba(0, 0, 0, 0.2);
@@ -957,7 +1008,14 @@ main {
 .workspace-group[data-color="yellow"] { --group-color-dot: var(--ws-yellow-dot); --group-color-bg: var(--ws-yellow-bg); --group-color-border: var(--ws-yellow-border); --group-color-glow: var(--ws-yellow-glow); --group-color-text: var(--ws-yellow-text); }
 .workspace-group[data-color="grey"]   { --group-color-dot: var(--ws-grey-dot);   --group-color-bg: var(--ws-grey-bg);   --group-color-border: var(--ws-grey-border);   --group-color-glow: var(--ws-grey-glow);   --group-color-text: var(--ws-grey-text); }
 
-.workspace-group { position: relative; min-width: 0; padding: 2px 0 6px; margin-bottom: 8px; }
+.workspace-group {
+  --active-line: var(--group-color-dot);
+  --active-glow: var(--group-color-glow);
+  position: relative;
+  min-width: 0;
+  padding: 2px 0 6px;
+  margin-bottom: 8px;
+}
 .workspace-group:has(> .group-heading .group-toggle[aria-expanded="false"]) { padding-bottom: 0; margin-bottom: 0; }
 .workspace-group.drop-before::before, .workspace-group.drop-after::after {
   content: "";
