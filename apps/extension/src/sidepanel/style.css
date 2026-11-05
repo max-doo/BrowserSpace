@@ -535,13 +535,7 @@ svg {
 .dot.is-inactive.yellow { border-color: var(--ws-yellow-dot); }
 .dot.is-inactive.grey   { border-color: var(--ws-grey-dot); }
 
-/* Switcher button dimming for unopened workspaces */
-.workspace-switcher button[data-has-tabs="false"]:not([aria-pressed="true"]) {
-  opacity: 0.65;
-}
-.workspace-switcher button[data-has-tabs="false"]:not([aria-pressed="true"]):hover {
-  opacity: 1;
-}
+/* Switcher button for unopened workspaces: 保持空心圆即可，文字透明度与其他一致，不额外减淡 */
 
 /* ==========================================================================
    Main Content Area
@@ -566,6 +560,190 @@ main {
   font-size: var(--font-title);
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+
+
+/* ==========================================================================
+   App Launcher Dock (方案 3：扁平发射坞，零容器嵌套)
+   ========================================================================== */
+.app-dock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+.app-dock::-webkit-scrollbar {
+  display: none;
+}
+.app-dock .dock-item {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  color: inherit;
+}
+.app-dock .dock-item:hover {
+  background: var(--surface-hover);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+.app-dock .dock-item[draggable="true"] {
+  cursor: grab;
+}
+.app-dock .dock-item[draggable="true"]:active {
+  cursor: grabbing;
+}
+.app-dock .dock-item.page-drop-before::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+.app-dock .dock-item.page-drop-after::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+  pointer-events: none;
+}
+/* 常规图标状态：不显灰、不减淡，常规实体图标 */
+.app-dock .dock-item {
+  opacity: 1;
+  filter: none;
+}
+/* 打开高亮状态 (后台运行) */
+.app-dock .dock-item.is-running {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.28);
+}
+/* 打开高亮状态 (当前前台激活) */
+.app-dock .dock-item.is-active {
+  background: var(--active-glow, var(--ws-blue-bg));
+  border-color: var(--active-line, var(--ws-blue-dot));
+  box-shadow: 0 0 8px var(--active-glow, rgba(96, 165, 250, 0.25));
+}
+
+.app-dock .dock-item .favicon,
+.app-dock .dock-item svg {
+  width: 17px;
+  height: 17px;
+}
+.app-dock .dock-item .local-badge {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: #11141a;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #a5b4fc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  font-family: monospace;
+  font-weight: 700;
+  pointer-events: none;
+  line-height: 1;
+}
+.app-dock .dock-separator {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.12);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+.app-dock .dock-add-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 0;
+}
+.app-dock .dock-add-btn:hover {
+  background: var(--surface-hover);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+.grouped-view .app-dock {
+  padding: 2px 0 6px;
+  margin-bottom: 4px;
+}
+.grouped-view .app-dock .dock-item {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+.grouped-view .app-dock .dock-item .favicon,
+.grouped-view .app-dock .dock-item svg {
+  width: 14px;
+  height: 14px;
+}
+.grouped-view .app-dock .dock-item .local-badge {
+  font-size: 7px;
+  width: 9px;
+  height: 9px;
+  top: -2px;
+  right: -2px;
+}
+.grouped-view .app-dock .dock-separator {
+  height: 14px;
+}
+
+@media (prefers-color-scheme: light) {
+  .app-dock .dock-item {
+    background: rgba(0, 0, 0, 0.03);
+    border-color: rgba(0, 0, 0, 0.1);
+  }
+  .app-dock .dock-item:hover {
+    background: rgba(0, 0, 0, 0.06);
+    border-color: rgba(0, 0, 0, 0.2);
+  }
+  .app-dock .dock-item.is-running {
+    background: rgba(0, 0, 0, 0.05);
+    border-color: rgba(0, 0, 0, 0.16);
+  }
+  .app-dock .dock-item.is-dormant {
+    border-color: rgba(0, 0, 0, 0.15);
+  }
+  .app-dock .dock-item .local-badge {
+    background: #ffffff;
+    border-color: rgba(0, 0, 0, 0.2);
+    color: #4f46e5;
+  }
+  .app-dock .dock-separator {
+    background: rgba(0, 0, 0, 0.12);
+  }
 }
 
 .tabs ul {
@@ -886,13 +1064,7 @@ main {
   font-weight: 700;
 }
 
-/* Inactive / Closed Workspace Group in List View */
-.grouped-view .workspace-group.is-inactive:not(.is-current) .group-heading {
-  opacity: 0.72;
-}
-.grouped-view .workspace-group.is-inactive:not(.is-current) .group-heading:hover {
-  opacity: 1;
-}
+/* Inactive / Closed Workspace Group in List View: 保持空心圆即可，不人为降低 group-heading 透明度 */
 .grouped-view .workspace-group.is-inactive:not(.is-current) .workspace-tag {
   background: rgba(255, 255, 255, 0.04);
   color: var(--muted);
@@ -1049,15 +1221,21 @@ main > .local-apps {
 .menu-content > button,
 .add-menu-content > button {
   width: 100%;
-  min-height: 40px;
-  padding: 8px 11px;
+  min-height: 36px;
+  padding: 8px 12px;
   border-radius: 5px;
   background: transparent;
   text-align: left;
   font-size: var(--font-body);
   line-height: 1.4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }
-.menu-content > button { display: block; white-space: normal; overflow-wrap: anywhere; }
+.menu-content > button svg {
+  flex-shrink: 0;
+}
 
 .workspace-chip {
   display: inline-block;

@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TabSpace - 本地应用与网页区分方案 (方案3)</title>
+  <style>
+    :root {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      --font-body: 13.5px;
+      --font-caption: 12px;
+      --font-section: 15px;
+      --font-title: 16px;
+      line-height: 1.5;
+      color: #f0f3f6;
+      background: #0d0f12;
+      color-scheme: dark;
+      
+      --muted: #9aa2b1;
+      --line: rgba(255, 255, 255, 0.08);
+      --surface-hover: rgba(255, 255, 255, 0.05);
+      --surface-active: rgba(255, 255, 255, 0.09);
+      
+      /* 紫色主题 (对应娱乐) */
+      --ws-purple-dot: #c084fc;
+      --ws-purple-bg: rgba(168, 85, 247, 0.16);
+      --ws-purple-border: rgba(192, 132, 252, 0.38);
+      --ws-purple-glow: rgba(168, 85, 247, 0.35);
+      --ws-purple-text: #f3e8ff;
+
+      /* 状态颜色 */
+      --status-ready: #4ade80;
+      --status-starting: #facc15;
+      --status-failed: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0c0e12;
+      color: #f0f3f6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      user-select: none;
+    }
+
+    /* 顶部控制栏 */
+    header.demo-bar {
+      padding: 12px 24px;
+      background: #14171d;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .demo-bar h1 {
+      font-size: 15px;
+      font-weight: 600;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .view-switcher-pill {
+      display: flex;
+      background: #1a1e27;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .view-switcher-pill button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 12px;
+      font-size: 12.5px;
+      font-weight: 500;
+      border-radius: 4px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s;
+    }
+    .view-switcher-pill button.active {
+      background: #2a303d;
+      color: #fff;
+    }
+
+    /* 页面主展示区 */
+    main.demo-stage {
+      flex: 1;
+      padding: 32px 24px;
+      display: flex;
+      justify-content: center;
+      gap: 40px;
+      max-width: 1280px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    /* 侧栏容器 (严格还原 Chrome Side Panel 真实物理尺寸 320px) */
+    .sidepanel-frame {
+      width: 320px;
+      height: 640px;
+      background: #1a1d24;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    /* 顶部工作区环境光晕 */
+    .sidepanel-frame::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 140px;
+      background: radial-gradient(ellipse 95% 80% at 50% 0%, var(--ws-purple-glow) 0%, transparent 75%);
+      opacity: 0.55;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* 工作区顶部切换栏 (Focus 视图) */
+    .ws-navbar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      padding: 10px 12px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .ws-tabs-scroll {
+      display: flex;
+      gap: 2px;
+      flex: 1;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .ws-tab-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px 10px;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 500;
+      border-radius: 8px 8px 0 0;
+      border: 1px solid transparent;
+      border-bottom: none;
+      background: transparent;
+      cursor: pointer;
+      white-space: nowrap;
+      position: relative;
+      transition: color 0.15s, background-color 0.15s;
+    }
+    .ws-tab-btn:hover {
+      color: #fff;
+      background: var(--surface-hover);
+    }
+    .ws-tab-btn.is-active {
+      color: var(--ws-purple-text);
+      font-weight: 600;
+      background: #1a1d24;
+      border-color: rgba(168, 85, 247, 0.35);
+    }
+    .ws-tab-btn.is-active::after {
+      content: "";
+      position: absolute;
+      bottom: -1px; left: 0; right: 0;
+      height: 2px;
+      background: #1a1d24;
+      z-index: 3;
+    }
+    .dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .dot-purple { background: var(--ws-purple-dot); box-shadow: 0 0 6px var(--ws-purple-glow); }
+    .dot-outline { border: 1.5px solid var(--muted); width: 6.5px; height: 6.5px; background: transparent; }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      margin-bottom: 6px;
+    }
+    .icon-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .icon-btn:hover { background: var(--surface-hover); color: #fff; }
+    .app-mgmt-btn {
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 6px;
+      border-radius: 5px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--line);
+      cursor: pointer;
+      margin-left: 2px;
+    }
+    .app-mgmt-btn:hover { color: #fff; border-color: rgba(255,255,255,0.2); }
+
+    /* 扁平主体内容区 */
+    .panel-body {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px;
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* 工作区标题行 */
+    .section-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 28px;
+    }
+    .section-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: #fff;
+    }
+
+    /* =========================================================
+       方案 3 核心：发射坞 App Dock (扁平内联，包含网页与本地应用)
+       ========================================================= */
+    .app-dock {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 0 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      border-bottom: 1px solid var(--line);
+    }
+
+    /* Dock 内部的微型极简分界线 (区分网页与本地应用，零容器套容器) */
+    .dock-separator {
+      width: 1px;
+      height: 18px;
+      background: rgba(255, 255, 255, 0.12);
+      margin: 0 2px;
+      flex-shrink: 0;
+    }
+
+    .dock-item {
+      position: relative;
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    
+    
+  
+    .dock-item:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.22);
+      transform: translateY(-1px);
+    }
+    /* 运行中 (后台开着)：正常清晰实体 */
+    .dock-item.is-running {
+      opacity: 1;
+      filter: none;
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+    /* 当前聚焦的前台标签：工作区主题色纯净高亮 */
+    .dock-item.is-active {
+      opacity: 1;
+      filter: none;
+      background: var(--ws-purple-bg);
+      border-color: var(--ws-purple-dot);
+    }
+    /* 未打开 (休眠态快捷方式)：完全静态灰阶半透明，虚线框，零多余指示灯 */
+    .dock-item.is-dormant {
+      opacity: 1;
+      filter: none;
+    }
+    .dock-item.is-dormant:hover {
+      opacity: 0.85;
+      filter: none;
+      border-style: solid;
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    /* 本地应用专属：右下角微型终端角标 (仅 8px，一眼认出) */
+    .local-badge {
+      position: absolute;
+      top: -2px;
+      right: -2px;
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      background: #11141a;
+      border: 1px solid rgba(255,255,255,0.25);
+      color: #a5b4fc;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 8px;
+      font-family: monospace;
+      font-weight: 700;
+      pointer-events: none;
+      line-height: 1;
+    }
+
+
+
+    /* 图标外观 */
+    .app-icon {
+      width: 17px;
+      height: 17px;
+      border-radius: 4px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: bold;
+      color: #fff;
+    }
+    .icon-bili { background: #00aeec; }
+    .icon-ytb { background: #ff0000; }
+    .icon-meiju { background: #222; border: 1px solid #444; }
+    .icon-ip { background: #475569; }
+    .icon-f1 { background: #e10600; }
+    .icon-vite { background: #646cff; }
+    .icon-py { background: #0284c7; }
+
+    /* 下方临时标签列表 */
+    .tab-list {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      list-style: none;
+    }
+    .tab-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: 6px;
+      background: transparent;
+      border: 1px solid transparent;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.15s ease;
+    }
+    .tab-row:hover {
+      background: var(--surface-hover);
+    }
+    .tab-row.is-active {
+      background: var(--surface-active);
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+    .tab-title-text {
+      flex: 1;
+      min-width: 0;
+      font-size: 13.5px;
+      color: #e2e8f0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tab-row.is-active .tab-title-text {
+      color: #fff;
+      font-weight: 500;
+    }
+
+    .row-tools {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+    .tab-row:hover .row-tools {
+      opacity: 1;
+    }
+    .row-tool-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 4px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .row-tool-btn:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+    .row-tool-btn.pin:hover { color: var(--ws-purple-dot); }
+    .row-tool-btn.close:hover { color: #f87171; }
+
+    .add-page-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 8px;
+      border-radius: 6px;
+      border: 1px dashed var(--line);
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      cursor: pointer;
+      margin-top: 4px;
+      transition: all 0.15s;
+    }
+    .add-page-btn:hover {
+      border-color: rgba(255, 255, 255, 0.25);
+      color: #fff;
+      background: var(--surface-hover);
+    }
+
+    /* 底部工具条 */
+    .panel-footer {
+      border-top: 1px solid var(--line);
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #171a21;
+      position: relative;
+      z-index: 2;
+    }
+    .footer-view-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      padding: 3px 6px;
+      border-radius: 4px;
+    }
+    .footer-view-toggle:hover { color: #fff; background: var(--surface-hover); }
+
+    /* 右键极简上下文菜单 */
+    .context-menu {
+      position: fixed;
+      z-index: 999;
+      background: #222630;
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+      padding: 4px;
+      min-width: 150px;
+      display: none;
+    }
+    .context-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      font-size: 12.5px;
+      color: #e2e8f0;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .context-menu-item:hover { background: #383e49; color: #fff; }
+    .context-menu-item.danger:hover { background: #dc2626; color: #fff; }
+    .context-divider { height: 1px; background: var(--line); margin: 3px 0; }
+
+    /* Grouped 树形视图 */
+    .grouped-list { display: flex; flex-direction: column; gap: 8px; }
+    .group-item { display: flex; flex-direction: column; }
+    .group-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 5px 6px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .group-header:hover { background: var(--surface-hover); }
+    .group-header.is-current { background: rgba(168, 85, 247, 0.12); }
+    .group-header-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .group-body {
+      position: relative;
+      padding-left: 18px;
+      margin-top: 2px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .group-body::before {
+      content: "";
+      position: absolute;
+      left: 8px;
+      top: 2px;
+      bottom: 2px;
+      width: 2px;
+      background: rgba(168, 85, 247, 0.4);
+      border-radius: 1px;
+    }
+
+    /* 右侧解析面板 */
+    .info-pane {
+      flex: 1;
+      max-width: 680px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .card {
+      background: #15181f;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 18px 20px;
+    }
+    .card h2 {
+      font-size: 15px;
+      color: #fff;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card p {
+      font-size: 13px;
+      color: #cbd5e1;
+      line-height: 1.6;
+      margin-bottom: 8px;
+    }
+    .card ul { padding-left: 18px; }
+    .card li {
+      font-size: 12.5px;
+      color: #94a3b8;
+      margin-bottom: 6px;
+      line-height: 1.5;
+    }
+    .card li strong { color: #f1f5f9; }
+    .tag-local {
+      background: rgba(99, 102, 241, 0.2);
+      color: #a5b4fc;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-family: monospace;
+    }
+    .tag-web {
+      background: rgba(168, 85, 247, 0.2);
+      color: #d8b4fe;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+
+  <header class="demo-bar">
+    <h1>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+      TabSpace 区分“本地应用”与“网页”的极简交互设计
+    </h1>
+
+    <div class="view-switcher-pill">
+      <button class="active" id="btnFocus" onclick="setViewMode('focus')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+        焦点视图 (Focus)
+      </button>
+      <button id="btnGrouped" onclick="setViewMode('grouped')">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        全部分组视图 (Grouped)
+      </button>
+    </div>
+  </header>
+
+  <main class="demo-stage">
+
+    <!-- 侧栏 320px 模拟器 -->
+    <div class="sidepanel-frame" id="sidepanel">
+      
+      <!-- 1. 顶部工作区栏 (Focus) -->
+      <nav class="ws-navbar" id="wsNavbar">
+        <div class="ws-tabs-scroll">
+          <button class="ws-tab-btn"><span class="dot dot-outline"></span>工作</button>
+          <button class="ws-tab-btn is-active"><span class="dot dot-purple"></span>娱乐</button>
+          <button class="ws-tab-btn"><span class="dot dot-outline"></span>AI</button>
+          <button class="ws-tab-btn"><span class="dot dot-outline"></span>社媒</button>
+        </div>
+        <div class="nav-actions">
+          <button class="icon-btn" title="添加工作区">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button class="app-mgmt-btn" title="本地应用管理">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+            应用管理
+          </button>
+        </div>
+      </nav>
+
+      <!-- 2. 扁平主体区 -->
+      <div class="panel-body" id="panelBody">
+        <!-- JS 动态渲染 -->
+      </div>
+
+      <!-- 3. 底部切换栏 -->
+      <footer class="panel-footer">
+        <button class="footer-view-toggle" onclick="toggleViewInternal()">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span id="footerToggleText">切换到列表视图</span>
+        </button>
+        <span style="font-size: 11px; color: var(--muted); opacity: 0.5;">TabSpace</span>
+      </footer>
+
+    </div>
+
+    <!-- 右侧解析面板 -->
+    <div class="info-pane">
+      
+      <div class="card">
+        <h2>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+          极简原则下区分“本地应用”与“网页”的三重设计
+        </h2>
+
+        <p><strong>1. 视觉形态区隔（一眼认出，零文字噪音）：</strong></p>
+        <ul>
+          <li><strong>极简微型角标 <span class="tag-local">&gt;_</span></strong>：本地应用右上角带有微型终端符号，代表其背后挂钩着本地 Node/Python 等开发服务；普通网页 <span class="tag-web">Web</span> 则为干净的标准 Favicon。</li>
+          <li><strong>Dock 内部 1px 细微竖线隔断</strong>：在 Dock 内部用一条微弱的 1px 竖线（<code>│</code>）将网页与本地工程自然分区（左边为固定网页，右边为本地项目），<strong>依然是一整行扁平图标，无任何容器套容器</strong>，但位置心智极度清晰。</li>
+        </ul>
+
+        <p><strong>2. 纯静态透明度区隔（零指示灯，零呼吸闪烁）：</strong></p>
+        <ul>
+          <li><strong>未打开 / 未启动</strong>：静态半透明（<code>opacity: 0.42</code>）+ 灰阶虚线框，极度安分不晃眼；</li>
+          <li><strong>后台已打开 / 服务已启动</strong>：正常 100% 彩色实体，清晰可辨；</li>
+          <li><strong>当前正在前台浏览</strong>：工作区紫色高亮底色，状态全靠对比度一目了然，彻底抛弃任何灯效。</li>
+        </ul>
+
+        <p><strong>3. 右键管理菜单的自适应区隔（你可以在左侧图标上右键体验）：</strong></p>
+        <ul>
+          <li><strong>在网页图标上右键</strong>：仅有 `编辑应用`、`关闭页面`、`取消固定`。</li>
+          <li><strong>在本地应用上右键</strong>：具备底层专属能力 —— <strong>`停止服务 (Stop)`</strong>、<strong>`查看控制台日志 (Logs)`</strong>、<strong>`项目配置...`</strong>。</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h2>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+          交互体验引导（可在左侧真实试玩）
+        </h2>
+        <ul>
+          <li>👉 <strong>点击未打开的 App（如 Bilibili、FastAPI）</strong>：直接由虚线半透明激活为正常彩色实体，零动效干扰；</li>
+          <li>👉 <strong>在「Vite 本地前端」上右键</strong>：查看专属的“停止服务”、“控制台日志”菜单；</li>
+          <li>👉 <strong>在普通网页（如 YouTube）上右键</strong>：对比常规的网页右键菜单。</li>
+        </ul>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- 动态右键菜单 -->
+  <div class="context-menu" id="contextMenu">
+    <!-- 内容动态由 JS 生成 -->
+  </div>
+
+  <script>
+    // 数据模型：固定网页 + 本地应用共存在同一工作区
+    const data = {
+      view: 'focus', // 'focus' | 'grouped'
+      selectedItem: null,
+      // 网页 App (Web Shortcuts)
+      webApps: [
+        { id: 'bili', kind: 'web', name: '哔哩哔哩', iconClass: 'icon-bili', text: 'B', running: false, active: false },
+        { id: 'ytb', kind: 'web', name: 'YouTube', iconClass: 'icon-ytb', text: '▶', running: true, active: false }
+      ],
+      // 本地应用 (Local Dev Web Apps)
+      localApps: [
+        { id: 'vite-app', kind: 'local', name: 'Vite 仪表盘项目', iconClass: 'icon-vite', text: 'V', status: 'ready', active: false, port: 5173 },
+        { id: 'py-api', kind: 'local', name: 'FastAPI 本地服务', iconClass: 'icon-py', text: 'Py', status: 'stopped', active: false, port: 8000 }
+      ],
+      // 临时打开的标签
+      liveTabs: [
+        { id: 'tab-f1', title: '(4) F1入門到進階！進站換胎策略是什麼？—二號車手競爭為何如此激烈？', iconClass: 'icon-f1', text: '▶', active: true }
+      ]
+    };
+
+    function setViewMode(mode) {
+      data.view = mode;
+      document.getElementById('btnFocus').classList.toggle('active', mode === 'focus');
+      document.getElementById('btnGrouped').classList.toggle('active', mode === 'grouped');
+      render();
+    }
+
+    function toggleViewInternal() {
+      setViewMode(data.view === 'focus' ? 'grouped' : 'focus');
+    }
+
+    // 点击网页 App
+    function handleWebClick(id) {
+      const app = data.webApps.find(a => a.id === id);
+      if (!app) return;
+      clearAllActive();
+      app.running = true;
+      app.active = true;
+      // 下方生成或聚焦对应的标签页
+      let matchedTab = data.liveTabs.find(t => t.appId === id || t.title.includes(app.name));
+      if (!matchedTab) {
+        data.liveTabs.unshift({
+          id: 'tab-' + app.id,
+          appId: app.id,
+          title: app.name + ' - 首页',
+          iconClass: app.iconClass,
+          text: app.text,
+          active: true
+        });
+      } else {
+        matchedTab.active = true;
+      }
+      render();
+    }
+
+    // 点击本地应用
+    function handleLocalClick(id) {
+      const app = data.localApps.find(a => a.id === id);
+      if (!app) return;
+
+      clearAllActive();
+
+      if (app.status === 'stopped') {
+        // 未启动 -> 触发启动模拟 (starting -> ready)
+        app.status = 'starting';
+        render();
+        setTimeout(() => {
+          app.status = 'ready';
+          app.active = true;
+          render();
+        }, 800);
+      } else {
+        // 已就绪 -> 聚焦
+        app.active = true;
+        render();
+      }
+    }
+
+    function handleTabClick(id) {
+      clearAllActive();
+      const tab = data.liveTabs.find(t => t.id === id);
+      if (tab) tab.active = true;
+      render();
+    }
+
+    function clearAllActive() {
+      data.webApps.forEach(a => a.active = false);
+      data.localApps.forEach(a => a.active = false);
+      data.liveTabs.forEach(t => t.active = false);
+    }
+
+    // 右键菜单
+    function showContextMenu(e, id, kind) {
+      e.preventDefault();
+      data.selectedItem = { id, kind };
+      const menu = document.getElementById('contextMenu');
+
+      if (kind === 'web') {
+        const app = data.webApps.find(a => a.id === id);
+        menu.innerHTML = `
+          <div class="context-menu-item" onclick="alert('编辑网页: ${app.name}')">编辑</div>
+          ${app.running ? `<div class="context-menu-item" onclick="closeWebTab('${app.id}')">关闭</div>` : ''}
+          <div class="context-divider"></div>
+          <div class="context-menu-item danger" onclick="unpinWeb('${app.id}')">取消固定</div>
+        `;
+      } else {
+        const app = data.localApps.find(a => a.id === id);
+        const isRunning = app.status === 'ready' || app.status === 'starting';
+        menu.innerHTML = `
+          <div class="context-menu-item" onclick="toggleLocalProcess('${app.id}')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${isRunning ? '<rect x="6" y="6" width="12" height="12"/>' : '<polygon points="5 3 19 12 5 21 5 3"/>'}</svg>
+            ${isRunning ? '停止后台服务' : '启动本地服务'}
+          </div>
+          <div class="context-menu-item" onclick="alert('查看日志: ${app.name}\\n[INFO] Server running on http://localhost:${app.port}')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+            查看运行日志
+          </div>
+          <div class="context-menu-item" onclick="alert('编辑应用配置: ${app.name}')">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            应用设置...
+          </div>
+          <div class="context-divider"></div>
+          <div class="context-menu-item danger" onclick="removeLocal('${app.id}')">移出工作区</div>
+        `;
+      }
+
+      menu.style.display = 'block';
+      menu.style.left = `${Math.min(e.clientX, window.innerWidth - 160)}px`;
+      menu.style.top = `${Math.min(e.clientY, window.innerHeight - 150)}px`;
+    }
+
+    function closeWebTab(id) {
+      const app = data.webApps.find(a => a.id === id);
+      if (app) { app.running = false; app.active = false; render(); }
+      hideMenu();
+    }
+    function unpinWeb(id) {
+      data.webApps = data.webApps.filter(a => a.id !== id);
+      render();
+      hideMenu();
+    }
+    function toggleLocalProcess(id) {
+      const app = data.localApps.find(a => a.id === id);
+      if (app) {
+        app.status = (app.status === 'ready' || app.status === 'starting') ? 'stopped' : 'ready';
+        if (app.status === 'stopped') app.active = false;
+        render();
+      }
+      hideMenu();
+    }
+    function removeLocal(id) {
+      data.localApps = data.localApps.filter(a => a.id !== id);
+      render();
+      hideMenu();
+    }
+    function hideMenu() {
+      document.getElementById('contextMenu').style.display = 'none';
+    }
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#contextMenu')) hideMenu();
+    });
+
+    // 渲染
+    function render() {
+      const nav = document.getElementById('wsNavbar');
+      const body = document.getElementById('panelBody');
+      const toggleText = document.getElementById('footerToggleText');
+
+      if (data.view === 'focus') {
+        nav.style.display = 'flex';
+        toggleText.textContent = '切换到列表视图';
+        renderFocus(body);
+      } else {
+        nav.style.display = 'none';
+        toggleText.textContent = '切换到聚焦视图';
+        renderGrouped(body);
+      }
+    }
+
+    function renderFocus(container) {
+      container.innerHTML = `
+        <div class="section-title-row">
+          <div class="section-title">娱乐</div>
+          <button class="icon-btn" title="选项">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
+          </button>
+        </div>
+
+        <!-- 扁平 Dock：微型分割线区分 Web 与 Local，纯靠透明度与高亮表达状态，无呼吸灯 -->
+        <div class="app-dock">
+          <!-- 1. 网页 App 组 -->
+          ${data.webApps.map(app => `
+            <div class="dock-item ${app.running ? 'is-running' : 'is-dormant'} ${app.active ? 'is-active' : ''}"
+                 title="网页: ${app.name} (${app.running ? '已打开' : '未打开'})"
+                 onclick="handleWebClick('${app.id}')"
+                 oncontextmenu="showContextMenu(event, '${app.id}', 'web')">
+              <span class="app-icon ${app.iconClass}">${app.text}</span>
+            </div>
+          `).join('')}
+
+          <!-- 2. 微型极简 1px 细线分隔 (不套任何容器) -->
+          <div class="dock-separator" title="左侧为固定网页，右侧为本地开发应用"></div>
+
+          <!-- 3. 本地应用组 (带 >_ 微角标，无多余指示灯) -->
+          ${data.localApps.map(app => `
+            <div class="dock-item ${app.status !== 'stopped' ? 'is-running' : 'is-dormant'} ${app.active ? 'is-active' : ''}"
+                 title="本地应用: ${app.name} [:${app.port}] (${app.status === 'ready' ? '服务运行中' : '未运行'})"
+                 onclick="handleLocalClick('${app.id}')"
+                 oncontextmenu="showContextMenu(event, '${app.id}', 'local')">
+              <span class="app-icon ${app.iconClass}">${app.text}</span>
+              <span class="local-badge">&gt;_</span>
+            </div>
+          `).join('')}
+
+          <button class="icon-btn" style="margin-left:auto;" title="添加固定入口">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
+
+        <!-- 下方纯净标签列表 -->
+        <ul class="tab-list">
+          ${data.liveTabs.map(tab => `
+            <li class="tab-row ${tab.active ? 'is-active' : ''}" onclick="handleTabClick('${tab.id}')">
+              <span class="app-icon ${tab.iconClass}">${tab.text}</span>
+              <span class="tab-title-text" title="${tab.title}">${tab.title}</span>
+              <div class="row-tools">
+                <button class="row-tool-btn pin" title="固定到 Dock">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24Z"/></svg>
+                </button>
+                <button class="row-tool-btn close" title="关闭标签">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+            </li>
+          `).join('')}
+        </ul>
+
+        <button class="add-page-btn">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          添加页面
+        </button>
+      `;
+    }
+
+    function renderGrouped(container) {
+      container.innerHTML = `
+        <div class="grouped-list">
+          <div class="group-item">
+            <div class="group-header">
+              <div class="group-header-title">
+                <span style="font-size:10px; color:var(--muted)">▶</span>
+                <span class="dot dot-outline"></span>
+                <span style="color:var(--muted)">工作</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="group-item">
+            <div class="group-header is-current">
+              <div class="group-header-title">
+                <span style="font-size:10px; color:var(--muted)">▼</span>
+                <span class="dot dot-purple"></span>
+                <span>娱乐</span>
+              </div>
+            </div>
+
+            <div class="group-body">
+              <div class="app-dock" style="padding: 2px 0 6px;">
+                ${data.webApps.map(app => `
+                  <div class="dock-item ${app.running ? 'is-running' : 'is-dormant'} ${app.active ? 'is-active' : ''}"
+                       style="width:28px; height:28px; border-radius:6px;"
+                       title="${app.name}"
+                       onclick="handleWebClick('${app.id}')"
+                       oncontextmenu="showContextMenu(event, '${app.id}', 'web')">
+                    <span class="app-icon ${app.iconClass}" style="width:14px; height:14px; font-size:9px;">${app.text}</span>
+                  </div>
+                `).join('')}
+                <div class="dock-separator" style="height:14px;"></div>
+                ${data.localApps.map(app => `
+                  <div class="dock-item ${app.status !== 'stopped' ? 'is-running' : 'is-dormant'} ${app.active ? 'is-active' : ''}"
+                       style="width:28px; height:28px; border-radius:6px;"
+                       title="${app.name}"
+                       onclick="handleLocalClick('${app.id}')"
+                       oncontextmenu="showContextMenu(event, '${app.id}', 'local')">
+                    <span class="app-icon ${app.iconClass}" style="width:14px; height:14px; font-size:9px;">${app.text}</span>
+                    <span class="local-badge" style="font-size:7px; width:9px; height:9px;">&gt;_</span>
+                  </div>
+                `).join('')}
+              </div>
+
+              <ul class="tab-list">
+                ${data.liveTabs.map(tab => `
+                  <li class="tab-row ${tab.active ? 'is-active' : ''}" style="padding:5px 6px;">
+                    <span class="app-icon ${tab.iconClass}" style="width:14px; height:14px; font-size:9px;">${tab.text}</span>
+                    <span class="tab-title-text" style="font-size:12.5px;">${tab.title}</span>
+                  </li>
+                `).join('')}
+              </ul>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    render();
+  </script>
+</body>
+</html>

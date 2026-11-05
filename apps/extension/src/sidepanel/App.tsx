@@ -31,7 +31,7 @@ import {
 import { I18nProvider, useI18n } from "../i18n/context";
 import { extension, send } from "../infra/client";
 import { pageKey } from "../../../../packages/contracts/page-order";
-import { pageRows, workspaceRows } from "./page-rows";
+import { pageRows } from "./page-rows";
 import "./style.css";
 
 const icons = {
@@ -427,6 +427,52 @@ export default function App() {
   const [workspaceContextMenu, setWorkspaceContextMenu] = useState<{ id: string; x: number; y: number }>();
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const contextTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const [dockContextMenu, setDockContextMenu] = useState<{
+    item:
+      | { kind: "shortcut"; shortcut: Shortcut; workspaceId: string; tabId?: number }
+      | { kind: "app"; app: AppInfo; workspaceId: string; tabId?: number };
+    x: number;
+    y: number;
+  }>();
+  const dockContextMenuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const menu = dockContextMenuRef.current;
+    if (!dockContextMenu || !menu) return;
+    const margin = 8;
+    menu.style.left = `${Math.max(margin, Math.min(dockContextMenu.x, window.innerWidth - menu.offsetWidth - margin))}px`;
+    menu.style.top = `${Math.max(margin, Math.min(dockContextMenu.y, window.innerHeight - menu.offsetHeight - margin))}px`;
+  }, [dockContextMenu]);
+  useEffect(() => {
+    if (!dockContextMenu) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!dockContextMenuRef.current?.contains(event.target as Node)) setDockContextMenu(undefined);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDockContextMenu(undefined);
+        event.preventDefault();
+      }
+    };
+    const close = () => setDockContextMenu(undefined);
+    const closeOutside = (event: Event) => {
+      if (!dockContextMenuRef.current?.contains(event.target as Node)) close();
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", closeOutside);
+    document.addEventListener("keydown", escape);
+    document.addEventListener("scroll", closeOutside, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", closeOutside);
+      document.removeEventListener("keydown", escape);
+      document.removeEventListener("scroll", closeOutside, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("blur", close);
+    };
+  }, [dockContextMenu]);
   useLayoutEffect(() => {
     const menu = contextMenuRef.current;
     if (!workspaceContextMenu || !menu) return;
@@ -1016,6 +1062,23 @@ export default function App() {
     const tabs = view.tabs.filter((t) => t.workspaceId === workspace.id);
     const shortcuts = view.config.shortcuts.filter((s) => s.workspaceId === workspace.id);
     const savedTabs = view.savedTabs.filter((tab) => tab.workspaceId === workspace.id);
+
+    // Dock 上的固定网页：遍历 shortcuts，查找其在当前工作区是否有打开的 tab
+    const pinnedItems = shortcuts.map((shortcut) => {
+      const match = tabs.find((t) => t.shortcutId === shortcut.id || (!t.shortcutId && sameOrigin(t.url, shortcut.url) && t.url === shortcut.url));
+      return { shortcut, tab: match };
+    });
+
+    // 关联到当前工作区的本地应用
+    const linkedAppIds = view.config.apps.filter((link) => link.workspaceId === workspace.id).map((l) => l.appId);
+    const linkedApps = linkedAppIds.map((id) => apps.find((a) => a.appId === id)).filter((a): a is AppInfo => Boolean(a));
+
+    const hasDock = pinnedItems.length > 0 || linkedApps.length > 0;
+
+    // 下方标签列表：展示当前所有打开的标签页（tabs）以及待恢复的标签（savedTabs）！
+    // 每一个打开的标签若属于某个固定页，则其右侧图钉显示为实心固定态，点击可取消固定。
+    const activeOpenedTabs = tabs.filter((t) => !t.appId);
+
     return <>
         {heading && <div className="section-heading">
           <h1>{workspace.name}</h1>
@@ -1023,26 +1086,102 @@ export default function App() {
           {workspaceMenu(workspace)}
         </div>
         }
+        {hasDock && (
+          <div className="app-dock" role="toolbar" aria-label="App Dock">
+            {pinnedItems.map(({ shortcut: pinned, tab: tabItem }) => {
+              const isRunning = Boolean(tabItem);
+              const isActive = Boolean(tabItem?.active);
+              return (
+                <div
+                  key={`dock:shortcut:${pinned.id}`}
+                  className={`dock-item${isActive ? " is-active" : isRunning ? " is-running" : ""}${pageDropClass("shortcut", pinned.id, workspace.id)}`}
+                  title={`${pinned.name}${isRunning ? "" : " (未打开)"}`}
+                  onClick={() => {
+                    if (tabItem) void act({ type: "TAB_FOCUS", tabId: tabItem.id });
+                    else void act({ type: "SHORTCUT_OPEN", id: pinned.id });
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setDockContextMenu({
+                      item: { kind: "shortcut", shortcut: pinned, workspaceId: workspace.id, tabId: tabItem?.id },
+                      x: e.clientX,
+                      y: e.clientY,
+                    });
+                  }}
+                  {...pageDragProps("shortcut", pinned.id, workspace.id, tabItem?.id)}
+                >
+                  <TabIcon
+                    key={`${tabItem?.id ?? "closed"}:${iconRevisions[pinned.url || tabItem?.url || ""] || 0}`}
+                    src={tabItem?.favicon}
+                    pageUrl={pinned.url}
+                    fallbackSrc={sameOrigin(view.iconSources[`page:${pinned.id}`]?.pageUrl, pinned.url)
+                      ? view.iconSources[`page:${pinned.id}`].iconUrl : undefined}
+                    revision={iconRevisions[pinned.url || ""]}
+                  />
+
+                </div>
+              );
+            })}
+            {pinnedItems.length > 0 && linkedApps.length > 0 && (
+              <div className="dock-separator" aria-hidden="true" />
+            )}
+            {linkedApps.map((app) => {
+              const tab = appTab(app.appId);
+              const isRunning = app.status === "ready" || starting.includes(app.appId) || Boolean(tab);
+              const isActive = Boolean(tab?.active);
+              return (
+                <div
+                  key={`dock:app:${app.appId}`}
+                  className={`dock-item${isActive ? " is-active" : isRunning ? " is-running" : ""}${pageDropClass("app", app.appId, workspace.id)}`}
+                  title={`${app.displayName}${isRunning ? "" : " (未启动)"}`}
+                  onClick={() => {
+                    if (tab && app.status === "ready" && sameOrigin(tab.url, app.previewUrl)) {
+                      void act({ type: "TAB_FOCUS", tabId: tab.id });
+                    } else {
+                      void appAction(app, "APP_START", workspace.id);
+                    }
+                  }}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    setDockContextMenu({
+                      item: { kind: "app", app, workspaceId: workspace.id, tabId: tab?.id },
+                      x: e.clientX,
+                      y: e.clientY,
+                    });
+                  }}
+                  {...pageDragProps("app", app.appId, workspace.id)}
+                >
+                  <TabIcon
+                    key={`${tab?.id ?? "closed"}:${iconRevisions[tab?.url || app.previewUrl] || 0}`}
+                    src={tab?.favicon}
+                    pageUrl={app.previewUrl || tab?.url}
+                    storedImage={sameOrigin(view.iconSources[`app:${app.appId}`]?.pageUrl, app.previewUrl)
+                      ? view.iconSources[`app:${app.appId}`].image : undefined}
+                    fallbackSrc={sameOrigin(view.iconSources[`app:${app.appId}`]?.pageUrl, app.previewUrl)
+                      ? view.iconSources[`app:${app.appId}`].iconUrl : undefined}
+                    revision={iconRevisions[app.previewUrl]}
+                  />
+                  <span className="local-badge" aria-hidden="true">&gt;_</span>
+
+                </div>
+              );
+            })}
+            <button
+              className="dock-add-btn"
+              type="button"
+              title={t("addPinnedPage")}
+              onClick={() => setEditor({ kind: "shortcut", workspaceId: workspace.id })}
+            >
+              <Icon name="plus" size={13} />
+            </button>
+          </div>
+        )}
         <section aria-label={t("tabsSection")} className="tabs">
           <ul>
-            {workspaceRows(tabs, shortcuts, savedTabs, view.config.apps, workspace.id, workspace.pageOrder).map((row) => {
-              if (row.kind === "app") {
-                const app = apps.find((item) => item.appId === row.appId);
-                if (app) return renderAppRow(app, workspace.id, "li");
-                // 宿主不可用时也保留占位行，仍可看到并调整关联应用的顺序。
-                if (!apps.length && !hostError) return null;
-                return (
-                  <li
-                    className={`row app-row${pageDropClass("app", row.appId, workspace.id)}`}
-                    key={`missing-app:${row.appId}`}
-                    {...pageDragProps("app", row.appId, workspace.id)}
-                  >
-                    <span className="row-main muted">{t("appNotRegistered")}</span>
-                  </li>
-                );
-              }
-              const { tab: tabItem, shortcut: pinned, savedTab } = row;
-              const tabDrag = !pinned && tabItem ? {
+            {/* 1. 当前所有打开的标签页 (无论是通过 Dock 打开还是普通打开) */}
+            {activeOpenedTabs.map((tabItem) => {
+              const matchedPinned = shortcuts.find((s) => s.id === tabItem.shortcutId || (!tabItem.shortcutId && sameOrigin(s.url, tabItem.url) && s.url === tabItem.url));
+              const tabDrag = {
                 draggable: true,
                 onDragStart: (event: ReactDragEvent<HTMLElement>) => {
                   event.dataTransfer.setData("tab", String(tabItem.id));
@@ -1050,11 +1189,9 @@ export default function App() {
                 },
                 onDragEnd: () => setPageDrop(undefined),
                 onDragOver: (event: ReactDragEvent<HTMLElement>) => {
-                  // 页面行有自己的排序通道，普通标签行不再接受并显示可放置。
                   if (!event.dataTransfer.types.includes("page")) event.preventDefault();
                 },
                 onDrop: (event: ReactDragEvent<HTMLElement>) => {
-                  // 页面行可能同时携带 tab 数据（跨工作区移动标签），这里不能当成标签排序。
                   if (event.dataTransfer.getData("page")) return;
                   const source = Number(event.dataTransfer.getData("tab"));
                   if (source && source !== tabItem.id && event.dataTransfer.getData("sourceWorkspace") === workspace.id) {
@@ -1067,38 +1204,29 @@ export default function App() {
                     });
                   }
                 },
-              } : {};
+              };
               return (
               <li
-                className={`row ${tabItem?.active ? "active" : ""}${pinned ? pageDropClass("shortcut", pinned.id, workspace.id) : ""}`}
-                key={pinned ? `pinned:${pinned.id}` : savedTab ? `saved:${savedTab.id}` : `tab:${tabItem!.id}`}
-                onContextMenu={(event) => {
-                  if (!openRowMenu(event) && pinned)
-                    setEditor({ kind: "shortcut", workspaceId: workspace.id, item: pinned });
-                }}
-                {...(pinned ? pageDragProps("shortcut", pinned.id, workspace.id, tabItem?.id) : tabDrag)}
+                className={`row ${tabItem.active ? "active" : ""}`}
+                key={`tab:${tabItem.id}`}
+                onContextMenu={openRowMenu}
+                {...tabDrag}
               >
                 <button
                   className="row-main"
-                  title={pinned?.url || (savedTab ? t("restoreSavedTabsTip", { url: savedTab.url }) : tabItem?.url)}
-                  onClick={() => {
-                    if (tabItem) void act({ type: "TAB_FOCUS", tabId: tabItem.id });
-                    else if (pinned) void act({ type: "SHORTCUT_OPEN", id: pinned.id });
-                    else if (savedTab) void act({ type: "WORKSPACE_RESUME", id: workspace.id, savedTabId: savedTab.id });
-                  }}
+                  title={tabItem.url}
+                  onClick={() => void act({ type: "TAB_FOCUS", tabId: tabItem.id })}
                 >
-                  <span className={`row-icon${!tabItem ? " is-closed" : ""}`}>
-                  <TabIcon
-                    key={`${tabItem?.id ?? "closed"}:${iconRevisions[pinned?.url || tabItem?.url || ""] || 0}`}
-                    src={tabItem?.favicon || savedTab?.favicon}
-                    pageUrl={pinned?.url || savedTab?.url}
-                    fallbackSrc={pinned && sameOrigin(view.iconSources[`page:${pinned.id}`]?.pageUrl, pinned.url)
-                      ? view.iconSources[`page:${pinned.id}`].iconUrl : undefined}
-                    revision={iconRevisions[pinned?.url || ""]}
-                  />
+                  <span className="row-icon">
+                    <TabIcon
+                      key={`${tabItem.id}:${iconRevisions[tabItem.url || ""] || 0}`}
+                      src={tabItem.favicon}
+                      pageUrl={tabItem.url}
+                      revision={iconRevisions[tabItem.url || ""]}
+                    />
                   </span>
-                  <span>{tabItem?.title || savedTab?.title || pinned?.name}</span>
-                  {tabItem?.loading && (
+                  <span>{tabItem.title}</span>
+                  {tabItem.loading && (
                     <span
                       className="loading-dot"
                       role="img"
@@ -1107,8 +1235,6 @@ export default function App() {
                   )}
                 </button>
                 <div className="row-tools">
-                  {pinned && <Tool className="row-edit" label={t("editShortcut", { name: pinned.name })} icon="edit" onClick={() => setEditor({ kind: "shortcut", workspaceId: workspace.id, item: pinned })} />}
-                  {tabItem && <>
                   <details className="menu">
                     <summary title={t("moveTab")} aria-label={t("moveTab")}>
                       <Icon name="more" />
@@ -1144,30 +1270,62 @@ export default function App() {
                       </button>
                     </div>
                   </details>
-                  </>}
                   <Tool
-                    className={`pin-tool ${pinned ? "is-pinned" : ""}`}
-                    label={pinned ? t("unpinTab", { title: tabItem?.title || savedTab?.title || pinned.name }) : t("pinTab", { title: tabItem?.title || savedTab?.title || "" })}
+                    className={`pin-tool ${matchedPinned ? "is-pinned" : ""}`}
+                    label={matchedPinned ? t("unpinTab", { title: tabItem.title }) : t("pinTab", { title: tabItem.title })}
                     icon="pin"
                     onClick={() => {
-                      if (pinned) void act({ type: "SHORTCUT_REMOVE", id: pinned.id });
-                      else if (tabItem) void act({ type: "SHORTCUT_SAVE", workspaceId: workspace.id, name: tabItem.title, url: tabItem.url, tabId: tabItem.id });
-                      else if (savedTab) void act({ type: "SHORTCUT_SAVE", workspaceId: workspace.id, name: savedTab.title, url: savedTab.url });
+                      if (matchedPinned) void act({ type: "SHORTCUT_REMOVE", id: matchedPinned.id });
+                      else void act({ type: "SHORTCUT_SAVE", workspaceId: workspace.id, name: tabItem.title, url: tabItem.url, tabId: tabItem.id });
                     }}
                   />
-                  {(tabItem || savedTab) && <Tool
+                  <Tool
                     className="row-close"
-                    label={tabItem ? t("closeTab", { title: tabItem.title }) : t("removeSavedTab", { title: savedTab!.title })}
+                    label={t("closeTab", { title: tabItem.title })}
                     icon="close"
-                    onClick={() => {
-                      if (tabItem) void act({ type: "TAB_REMOVE", tabId: tabItem.id, close: true });
-                      else if (savedTab) void act({ type: "SAVED_TAB_REMOVE", workspaceId: workspace.id, id: savedTab.id });
-                    }}
-                  />}
+                    onClick={() => void act({ type: "TAB_REMOVE", tabId: tabItem.id, close: true })}
+                  />
                 </div>
               </li>
               );
             })}
+            {/* 2. 待恢复的标签 (关闭标签后的留存) */}
+            {savedTabs.map((savedTab) => (
+              <li
+                className="row"
+                key={`saved:${savedTab.id}`}
+                onContextMenu={openRowMenu}
+              >
+                <button
+                  className="row-main"
+                  title={t("restoreSavedTabsTip", { url: savedTab.url })}
+                  onClick={() => void act({ type: "WORKSPACE_RESUME", id: workspace.id, savedTabId: savedTab.id })}
+                >
+                  <span className="row-icon is-closed">
+                    <TabIcon
+                      key={`saved:${savedTab.id}`}
+                      src={savedTab.favicon}
+                      pageUrl={savedTab.url}
+                    />
+                  </span>
+                  <span>{savedTab.title}</span>
+                </button>
+                <div className="row-tools">
+                  <Tool
+                    className="pin-tool"
+                    label={t("pinTab", { title: savedTab.title })}
+                    icon="pin"
+                    onClick={() => void act({ type: "SHORTCUT_SAVE", workspaceId: workspace.id, name: savedTab.title, url: savedTab.url })}
+                  />
+                  <Tool
+                    className="row-close"
+                    label={t("removeSavedTab", { title: savedTab.title })}
+                    icon="close"
+                    onClick={() => void act({ type: "SAVED_TAB_REMOVE", workspaceId: workspace.id, id: savedTab.id })}
+                  />
+                </div>
+              </li>
+            ))}
           </ul>
           <div className="add-menu">
             <button className="add-row" type="button"
@@ -1219,6 +1377,108 @@ export default function App() {
           onClick={(event) => { if ((event.target as Element).closest("button")) setWorkspaceContextMenu(undefined); }}>
           {workspaceMenuItems(target)}
         </div>;
+      })()}
+      {dockContextMenu && (() => {
+        const { item } = dockContextMenu;
+        return (
+          <div
+            ref={dockContextMenuRef}
+            className="menu-content workspace-context-menu"
+            onClick={(event) => {
+              if ((event.target as Element).closest("button")) setDockContextMenu(undefined);
+            }}
+          >
+            {item.kind === "shortcut" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setEditor({ kind: "shortcut", workspaceId: item.workspaceId, item: item.shortcut })}
+                >
+                  {t("edit")}
+                </button>
+                {item.tabId !== undefined && (
+                  <button
+                    type="button"
+                    onClick={() => void act({ type: "TAB_REMOVE", tabId: item.tabId!, close: true })}
+                  >
+                    {t("close")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => void act({ type: "SHORTCUT_REMOVE", id: item.shortcut.id })}
+                >
+                  {t("unpinTab", { title: item.shortcut.name })}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void appAction(
+                      item.app,
+                      item.app.status === "ready" || starting.includes(item.app.appId) ? "APP_STOP" : "APP_START",
+                      item.workspaceId,
+                    )
+                  }
+                >
+                  {item.app.status === "ready" || starting.includes(item.app.appId) ? t("stop") : t("start")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void send<{ text: string }>({
+                      type: "NATIVE",
+                      method: "APP_LOGS",
+                      appId: item.app.appId,
+                    })
+                      .then((log) =>
+                        setEditor({
+                          kind: "logs",
+                          name: item.app.displayName,
+                          text: log.text,
+                        }),
+                      )
+                      .catch((e: Error) => setError(e.message));
+                  }}
+                >
+                  {t("logs")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void send<AppConfig>({
+                      type: "NATIVE",
+                      method: "APP_CONFIG",
+                      appId: item.app.appId,
+                    })
+                      .then((config) => setEditor({ kind: "app", config, workspaceId: item.workspaceId }))
+                      .catch((e: Error) => setError(e.message));
+                  }}
+                >
+                  {t("edit")}
+                </button>
+                {item.tabId !== undefined && (
+                  <button
+                    type="button"
+                    onClick={() => void act({ type: "TAB_REMOVE", tabId: item.tabId!, close: true })}
+                  >
+                    {t("close")}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => void act({ type: "APP_LINK", appId: item.app.appId, workspaceId: item.workspaceId, remove: true })}
+                >
+                  {t("removeAppFromWorkspace", { name: view.config.workspaces.find((w) => w.id === item.workspaceId)?.name || t("workspace") })}
+                </button>
+              </>
+            )}
+          </div>
+        );
       })()}
       {!grouped && <nav className="workspace-switcher" aria-label={t("workspaces")} ref={workspaceNavRef}>
         <svg className="workspace-outline" aria-hidden="true"><path d={workspaceOutline} /></svg>
