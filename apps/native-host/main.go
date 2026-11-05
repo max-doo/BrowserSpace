@@ -336,6 +336,15 @@ func forward(req Request) Response {
 		command.Stderr = logFile
 	}
 	if err = command.Start(); err != nil {
+		command = exec.Command(executable, "--daemon")
+		command.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.DETACHED_PROCESS | windows.CREATE_NEW_PROCESS_GROUP}
+		if logFile != nil {
+			command.Stdout = logFile
+			command.Stderr = logFile
+		}
+		err = command.Start()
+	}
+	if err != nil {
 		return fail(req, "HOST_UNAVAILABLE", "无法创建独立管理进程："+err.Error())
 	}
 	_ = command.Process.Release()
@@ -534,6 +543,9 @@ func (m *Manager) handle(req Request) Response {
 		m.state(app.ID, "")
 		return success(req, m.status(app))
 	case "APP_UNREGISTER":
+		if ownedProcess(readRecord(app.ID)) {
+			return fail(req, "APP_RUNNING", "请先停止应用再删除配置")
+		}
 		m.registryMu.Lock()
 		defer m.registryMu.Unlock()
 		registry, err = m.registry()

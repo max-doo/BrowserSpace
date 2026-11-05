@@ -765,6 +765,51 @@ describe("工作区持久化和分组", () => {
   });
 });
 describe("关闭分组后的安全恢复", () => {
+  it("两个窗口先后关闭同一工作区的分组，恢复最近一组后仍保留旧归档", async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fixture(), id = (await f.service.view(1)).activeId;
+      const originalUrl = f.tabs[0].url;
+      f.tabs[1].url = originalUrl;
+      await f.service.add(1, id, 1);
+      await f.service.add(2, id, 2);
+      await f.service.view(1);
+      await f.service.view(2);
+      const first = structuredClone(f.groups.find((group) => group.id === f.tabs[0].groupId)!);
+      const second = structuredClone(f.groups.find((group) => group.id === f.tabs[1].groupId)!);
+      const secondTab = structuredClone(f.tabs[1]);
+      await f.api.tabs.remove(1);
+      await f.service.removeGroup(first as chrome.tabGroups.TabGroup);
+      const [older] = await f.service.savedTabs();
+      await f.api.tabs.remove(2);
+      const closedAt = Date.now();
+      await f.service.removeGroup(second as chrome.tabGroups.TabGroup, closedAt);
+      // 重复收到关闭事件也不能追加一份相同归档。
+      await f.service.removeGroup(second as chrome.tabGroups.TabGroup, closedAt);
+      const archived = await f.service.savedTabs();
+      expect(archived.map((tab) => tab.url)).toEqual([originalUrl, originalUrl]);
+      expect(archived[0].id).toBe(older.id);
+
+      const restore = vi.fn(async () => {
+        f.groups.push({ ...second, id: 42 });
+        f.tabs.push({ ...secondTab, id: 100, groupId: 42 });
+      });
+      Object.assign(f.api, { sessions: { restore, getRecentlyClosed: async () => [
+        { lastModified: Math.floor(closedAt / 1000), tab: { url: originalUrl } },
+      ] } });
+      const pending = f.service.execute({ type: "WORKSPACE_RESUME", id, savedTabId: archived[1].id }, 2);
+      await vi.advanceTimersByTimeAsync(3500);
+      const recent = await pending;
+      expect(restore).toHaveBeenCalledTimes(1);
+      expect(recent.tabs.filter((tab) => tab.workspaceId === id).map((tab) => tab.id)).toEqual([100]);
+      expect(recent.savedTabs.map((tab) => tab.id)).toEqual([older.id]);
+
+      const both = await f.service.execute({ type: "WORKSPACE_RESUME", id, savedTabId: older.id }, 2);
+      expect(both.tabs.filter((tab) => tab.workspaceId === id).map((tab) => tab.url)).toEqual([originalUrl, originalUrl]);
+      expect(both.savedTabs).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+
   it.each([
     { clickIdle: false, reload: false, targetWindow: 1 },
     { clickIdle: true, reload: false, targetWindow: 1 },

@@ -218,6 +218,10 @@ func TestManagedProcessLifecycle(t *testing.T) {
 	if restarted.status(app).Status != "ready" {
 		t.Fatal("manager restart lost managed service")
 	}
+	payload := map[string]string{"appId": app.ID}
+	if response := restarted.handle(testRequest("APP_UNREGISTER", payload)); response.OK || response.Error == nil || response.Error.Code != "APP_RUNNING" {
+		t.Fatalf("unregister must retain a running app: %+v", response)
+	}
 	if response := restarted.handle(testRequest("APP_STOP", map[string]string{"appId": app.ID})); !response.OK {
 		t.Fatalf("stop: %+v", response.Error)
 	}
@@ -240,6 +244,9 @@ func TestManagedProcessLifecycle(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "apps.json")); err != nil {
 		t.Fatal(err)
+	}
+	if response := restarted.handle(testRequest("APP_UNREGISTER", payload)); !response.OK {
+		t.Fatalf("unregister after stop: %+v", response.Error)
 	}
 }
 

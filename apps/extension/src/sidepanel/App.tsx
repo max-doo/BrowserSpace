@@ -10,7 +10,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { AppWindow, ChevronDown, ChevronRight, Ellipsis, Eye, EyeOff, File, History, LayoutGrid, List, Pencil, Pin, PinOff, Plus, Search, Settings, Square, X } from "lucide-react";
+import { AppWindow, ChevronDown, ChevronRight, LayoutGrid, List, Plus, Search } from "lucide-react";
 import {
   colors,
   type Action,
@@ -23,6 +23,7 @@ import {
   type View,
   type Workspace,
 } from "../../../../packages/contracts/workspace";
+import { parsePageKey } from "../../../../packages/contracts/page-order";
 import {
   resolveLanguage,
   t as translate,
@@ -30,25 +31,15 @@ import {
 } from "../i18n";
 import { I18nProvider, useI18n } from "../i18n/context";
 import { extension, send } from "../infra/client";
-import { pageKey } from "../../../../packages/contracts/page-order";
-import { pageRows } from "./page-rows";
+import { AppEditor } from "./AppEditor";
+import { ContextMenu } from "./ContextMenu";
+import { Icon, type IconName, sameOrigin, TabIcon } from "./icons";
+import { SearchPanel } from "./SearchPanel";
+import { WorkspaceDock, type DockMenuItem } from "./WorkspaceDock";
+import { workspaceRows } from "./page-rows";
 import "./style.css";
+import "./workspace-dock.css";
 
-const icons = {
-  plus: Plus,
-  settings: Settings,
-  more: Ellipsis,
-  close: X,
-  tab: File,
-  stop: Square,
-  edit: Pencil,
-  pin: Pin,
-  unpin: PinOff,
-  grid: LayoutGrid,
-  eyeOff: EyeOff,
-  eye: Eye,
-} as const;
-type IconName = keyof typeof icons;
 const statusKeyMap: Record<string, TranslationKey> = {
   stopped: "status_stopped",
   starting: "status_starting",
@@ -56,48 +47,6 @@ const statusKeyMap: Record<string, TranslationKey> = {
   failed: "status_failed",
   port_conflict: "status_port_conflict",
 };
-export function Icon({ name, size = 15, strokeWidth = 1.8 }: { name: IconName; size?: number; strokeWidth?: number }) {
-  const LucideIcon = icons[name];
-  return <LucideIcon size={size} strokeWidth={strokeWidth} aria-hidden="true" />;
-}
-function TabIcon({ src, pageUrl, storedImage, fallbackSrc, revision = 0, dock = false }: { src?: string; pageUrl?: string; storedImage?: string; fallbackSrc?: string; revision?: number; dock?: boolean }) {
-  const [failures, setFailures] = useState<{ revision: number; sources: string[] }>({ revision, sources: [] });
-  const [loaded, setLoaded] = useState<{ source: string; pageUrl?: string }>();
-  const failedSources = failures.revision === revision ? failures.sources : [];
-  const fail = (source: string) => setFailures((previous) => ({
-    revision, sources: [...(previous.revision === revision ? previous.sources : []), source],
-  }));
-  let cached: string | undefined;
-  if (extension && pageUrl) {
-    const url = new URL(chrome.runtime.getURL("/_favicon/"));
-    url.searchParams.set("pageUrl", pageUrl);
-    url.searchParams.set("size", "32");
-    if (revision) url.searchParams.set("v", String(revision));
-    cached = url.toString();
-  }
-  const source = [storedImage, src, cached, fallbackSrc].find((candidate) => candidate && !failedSources.includes(candidate));
-  const previous = loaded && sameOrigin(loaded.pageUrl, pageUrl) ? loaded.source : undefined;
-  if (dock) return (
-    <span className="dock-icon">
-      {!previous && (!source || loaded?.source !== source) && <span className={`dock-icon-placeholder${source ? " is-loading" : ""}`}><Icon name="tab" /></span>}
-      {previous && previous !== source && <img className="favicon" src={previous} alt="" onError={() => setLoaded(undefined)} />}
-      {source && <img className="favicon" src={source} alt="" style={{ visibility: loaded?.source === source ? "visible" : "hidden" }}
-        onLoad={() => setLoaded({ source, pageUrl })} onError={() => fail(source)} />}
-    </span>
-  );
-  return source ? (
-    <img className="favicon" src={source} alt="" onError={() => fail(source)} />
-  ) : (
-    <Icon name="tab" />
-  );
-}
-function sameOrigin(first?: string, second?: string) {
-  try {
-    return Boolean(first && second && new URL(first).origin === new URL(second).origin);
-  } catch {
-    return false;
-  }
-}
 function Tool({
   label,
   icon,
@@ -129,61 +78,6 @@ function Tool({
 // 工作区名称统一渲染成带颜色的标签，移动到/添加到某工作区时与 Dock 菜单保持一致。
 function WorkspaceChip({ workspace }: { workspace: Workspace }) {
   return <span className="workspace-chip" data-color={workspace.color}>{workspace.name}</span>;
-}
-// 统一浮层菜单：固定定位并自动收进视口内，避免菜单溢出被面板裁切。
-function ContextMenu({ x, y, onClose, children }: {
-  x: number;
-  y: number;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const onCloseRef = useRef(onClose);
-  useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-  useLayoutEffect(() => {
-    const menu = ref.current;
-    if (!menu) return;
-    const margin = 8;
-    menu.style.left = `${Math.max(margin, Math.min(x, window.innerWidth - menu.offsetWidth - margin))}px`;
-    menu.style.top = `${Math.max(margin, Math.min(y, window.innerHeight - menu.offsetHeight - margin))}px`;
-  }, [x, y, children]);
-  useEffect(() => {
-    const close = () => onCloseRef.current();
-    const inside = (node: EventTarget | null) => Boolean(ref.current?.contains(node as Node));
-    const dismiss = (event: PointerEvent) => { if (!inside(event.target)) close(); };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      close();
-      event.preventDefault();
-    };
-    const closeOutside = (event: Event) => { if (!inside(event.target)) close(); };
-    document.addEventListener("pointerdown", dismiss);
-    document.addEventListener("focusin", closeOutside);
-    document.addEventListener("keydown", escape);
-    document.addEventListener("scroll", closeOutside, true);
-    window.addEventListener("resize", close);
-    window.addEventListener("blur", close);
-    return () => {
-      document.removeEventListener("pointerdown", dismiss);
-      document.removeEventListener("focusin", closeOutside);
-      document.removeEventListener("keydown", escape);
-      document.removeEventListener("scroll", closeOutside, true);
-      window.removeEventListener("resize", close);
-      window.removeEventListener("blur", close);
-    };
-  }, []);
-  return (
-    <div
-      ref={ref}
-      role="menu"
-      className="menu-content workspace-context-menu"
-      onClick={(event) => { if ((event.target as Element).closest("button")) onCloseRef.current(); }}
-    >
-      {children}
-    </div>
-  );
 }
 function ColorPicker({ initialColor }: { initialColor: Color }) {
   const { t } = useI18n();
@@ -369,60 +263,8 @@ type Editor =
 // 行菜单、Dock 菜单与工作区菜单共用同一个浮层菜单目标。
 type ContextMenuTarget =
   | { kind: "workspace"; id: string }
-  | { kind: "dock"; item:
-      | { kind: "shortcut"; shortcut: Shortcut; workspaceId: string; tabId?: number }
-      | { kind: "app"; app: AppInfo; workspaceId: string; tabId?: number } }
+  | { kind: "dock"; item: DockMenuItem }
   | { kind: "app"; app: AppInfo; workspaceId?: string; tabId?: number };
-function searchSite(url?: string) {
-  if (!url) return "";
-  try { return new URL(url).hostname || url; } catch { return url; }
-}
-function SearchPanel({ view, query, onOpenPage, onOpenHistory }: {
-  view: View;
-  query: string;
-  onOpenPage: (workspaceId: string, tabId?: number, shortcutId?: string, savedTabId?: string) => void;
-  onOpenHistory: (url: string) => void;
-}) {
-  const { t } = useI18n();
-  const [history, setHistory] = useState<chrome.history.HistoryItem[]>([]);
-  const [historyError, setHistoryError] = useState("");
-  const [searchedHistory, setSearchedHistory] = useState("");
-  const term = query.trim().toLocaleLowerCase();
-  useEffect(() => {
-    let cancelled = false;
-    if (!extension || !term) return;
-    const timer = setTimeout(() => {
-      void chrome.history.search({ text: query.trim(), startTime: 0, maxResults: 50 }).then((items) => {
-        if (!cancelled) { setHistory(items.filter((item) => item.url)); setHistoryError(""); setSearchedHistory(query); }
-      }).catch(() => { if (!cancelled) { setHistory([]); setHistoryError(t("searchHistoryError")); setSearchedHistory(query); } });
-    }, 200);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [query, term, t]);
-  const pages = term ? view.config.workspaces.flatMap((workspace) =>
-    pageRows(view.tabs.filter((tab) => tab.workspaceId === workspace.id), view.config.shortcuts.filter((item) => item.workspaceId === workspace.id), view.savedTabs.filter((item) => item.workspaceId === workspace.id))
-      .filter(({ tab, shortcut, savedTab }) => [shortcut?.name, shortcut?.url, tab?.title, tab?.url, savedTab?.title, savedTab?.url].some((value) => value?.toLocaleLowerCase().includes(term)))
-      .map((row) => ({ ...row, workspace })),
-  ) : [];
-  return <section className="search-menu" aria-label={t("searchResults")}>
-    {term ? <div className="search-results">
-      <div className="search-group">
-      <h2><File size={14} aria-hidden="true" />{t("searchWorkspacePages")}</h2>
-      {pages.length ? pages.map(({ tab, shortcut, savedTab, workspace }) => <button className="search-result" key={`${workspace.id}:${shortcut?.id ?? savedTab?.id ?? tab?.id}`} onClick={() => onOpenPage(workspace.id, tab?.id, shortcut?.id, savedTab?.id)}>
-        <TabIcon src={tab?.favicon || savedTab?.favicon} pageUrl={shortcut?.url || tab?.url || savedTab?.url}
-          fallbackSrc={shortcut && sameOrigin(view.iconSources[`page:${shortcut.id}`]?.pageUrl, shortcut.url)
-            ? view.iconSources[`page:${shortcut.id}`].iconUrl : undefined} />
-        <span className="search-result-text"><span>{tab?.title || savedTab?.title || shortcut?.name || tab?.url || savedTab?.url}</span><small>{workspace.name} · {searchSite(shortcut?.url || tab?.url || savedTab?.url)}</small></span>
-      </button>) : <p className="search-empty">{t("searchNoMatchingPages")}</p>}
-      </div>
-      <div className="search-group">
-      <h2><History size={14} aria-hidden="true" />{t("searchHistory")}</h2>
-      {!extension ? <p className="search-empty">{t("searchHistoryUnavailable")}</p> : searchedHistory !== query ? <p className="search-empty" role="status">{t("searchSearching")}</p> : historyError ? <p className="search-empty">{historyError}</p> : history.length ? history.map((item) => <button className="search-result" key={item.id} onClick={() => onOpenHistory(item.url!)}>
-        <span className="search-result-text"><span>{item.title || item.url}</span><small>{searchSite(item.url)}</small></span>
-      </button>) : <p className="search-empty">{t("searchNoMatchingHistory")}</p>}
-      </div>
-    </div> : <p className="search-empty search-hint">{t("searchHint")}</p>}
-  </section>;
-}
 export default function App() {
   const [view, setView] = useState<View>();
   const lang = resolveLanguage(view?.config.settings.language);
@@ -441,8 +283,6 @@ export default function App() {
   const [appsCollapsed, setAppsCollapsed] = useState(false);
   const initialCollapseApplied = useRef(false);
   const [draggingWorkspace, setDraggingWorkspace] = useState<string>();
-  const [draggingPage, setDraggingPage] = useState<{ key: string; workspaceId: string }>();
-  const [pageDrop, setPageDrop] = useState<{ key: string; workspaceId: string; after: boolean }>();
   const [dropPosition, setDropPosition] = useState<{ id: string; after: boolean }>();
   const previousActive = useRef<string | undefined>(undefined);
   const workspaceListRef = useRef<HTMLDivElement>(null);
@@ -504,30 +344,21 @@ export default function App() {
     list.querySelectorAll("button").forEach((button) => observer.observe(button));
     return () => observer.disconnect();
   }, [view?.activeId, view?.config.workspaces, showApps, grouped, updateWorkspaceOverflow]);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; target: ContextMenuTarget }>();
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    target: ContextMenuTarget;
+    keyboardTrigger?: HTMLButtonElement;
+  }>();
+  const showContextMenu = (target: ContextMenuTarget, anchor: { x: number; y: number; keyboardTrigger?: HTMLButtonElement }) => {
+    document.querySelectorAll<HTMLDetailsElement>("details.menu[open]").forEach((menu) => { menu.open = false; });
+    setContextMenu({ target, ...anchor });
+  };
   const openContextMenu = (event: ReactMouseEvent<HTMLElement>, target: ContextMenuTarget) => {
     event.preventDefault();
-    document.querySelectorAll<HTMLDetailsElement>("details.menu[open]").forEach((menu) => { menu.open = false; });
-    setContextMenu({ x: event.clientX, y: event.clientY, target });
+    showContextMenu(target, { x: event.clientX, y: event.clientY });
   };
   const closeContextMenu = () => setContextMenu(undefined);
-  const [hoveredDockItem, setHoveredDockItem] = useState<{ workspaceId: string; name: string; item: HTMLElement }>();
-  const dockItemNameRef = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const label = dockItemNameRef.current;
-    if (!hoveredDockItem || !label || !label.parentElement) return;
-    const positionLabel = () => {
-      const row = label.parentElement;
-      if (!row) return;
-      const itemRect = hoveredDockItem.item.getBoundingClientRect();
-      const rowRect = row.getBoundingClientRect();
-      const centeredLeft = itemRect.left + itemRect.width / 2 - rowRect.left - label.offsetWidth / 2;
-      label.style.left = `${Math.max(0, Math.min(centeredLeft, row.clientWidth - label.offsetWidth))}px`;
-    };
-    positionLabel();
-    window.addEventListener("resize", positionLabel);
-    return () => window.removeEventListener("resize", positionLabel);
-  }, [hoveredDockItem]);
   const [showHiddenMenu, setShowHiddenMenu] = useState(false);
   const hiddenMenuRef = useRef<HTMLDivElement>(null);
   const hiddenTriggerRef = useRef<HTMLButtonElement>(null);
@@ -745,16 +576,17 @@ export default function App() {
       setStarting((prev) => prev.filter((id) => id !== app.appId));
     }
   }
+  const installCommand = String.raw`powershell -ExecutionPolicy Bypass -File ".\installers\windows\install.ps1" -ExtensionId ${extension ? chrome.runtime.id : "<ExtensionId>"}`;
   const hostRecovery = hostError && (
     <div className="error" role="alert">
       <p>{hostError}</p>
       <button onClick={() => void loadApps()}>{t("reconnect")}</button>
       <details>
         <summary>{t("installLocalHost")}</summary>
-        <code className="install-command">{String.raw`powershell -ExecutionPolicy Bypass -File "D:\Project\workspace-extension\installers\windows\install.ps1" -ExtensionId ${extension ? chrome.runtime.id : "<ExtensionId>"}`}</code>
-        <button onClick={() => void navigator.clipboard.writeText(
-          String.raw`powershell -ExecutionPolicy Bypass -File "D:\Project\workspace-extension\installers\windows\install.ps1" -ExtensionId ${extension ? chrome.runtime.id : ""}`,
-        )}>{t("copyInstallCommand")}</button>
+        <p>{t("installFromRepoRoot")}</p>
+        <code className="install-command">{installCommand}</code>
+        <button onClick={() => void navigator.clipboard.writeText(installCommand)
+          .catch((e: Error) => setError(e.message))}>{t("copyInstallCommand")}</button>
       </details>
     </div>
   );
@@ -1007,71 +839,11 @@ export default function App() {
     details.querySelector<HTMLElement>("summary")?.focus();
     return true;
   };
-  const pageDragProps = (kind: "shortcut" | "app", id: string, workspaceId: string, tabId?: number) => {
-    const key = pageKey(kind, id);
-    return {
-      draggable: true,
-      onDragStart: (event: ReactDragEvent<HTMLElement>) => {
-        event.dataTransfer.setData("page", key);
-        event.dataTransfer.setData("sourceWorkspace", workspaceId);
-        // 标签信息用于区分其他拖动操作。
-        if (tabId !== undefined) event.dataTransfer.setData("tab", String(tabId));
-        event.dataTransfer.effectAllowed = "move";
-        setDraggingPage({ key, workspaceId });
-      },
-      onDragEnd: () => {
-        setDraggingPage(undefined);
-        setPageDrop(undefined);
-      },
-      onDragOver: (event: ReactDragEvent<HTMLElement>) => {
-        if (!draggingPage || draggingPage.workspaceId !== workspaceId || draggingPage.key === key)
-          return;
-        event.preventDefault();
-        event.stopPropagation();
-        const bounds = event.currentTarget.getBoundingClientRect();
-        const after = event.clientY > bounds.top + bounds.height / 2;
-        setPageDrop((old) =>
-          old?.key === key && old.workspaceId === workspaceId && old.after === after
-            ? old
-            : { key, workspaceId, after },
-        );
-      },
-      onDragLeave: (event: ReactDragEvent<HTMLElement>) => {
-        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
-        setPageDrop((old) =>
-          old?.key === key && old.workspaceId === workspaceId ? undefined : old,
-        );
-      },
-      onDrop: (event: ReactDragEvent<HTMLElement>) => {
-        const source = event.dataTransfer.getData("page");
-        if (!source) return;
-        setPageDrop(undefined);
-        // 跨工作区的落点交给外层分组处理。
-        if (event.dataTransfer.getData("sourceWorkspace") !== workspaceId) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (source === key) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        void act({
-          type: "PAGE_MOVE",
-          workspaceId,
-          source,
-          target: key,
-          after: event.clientY > bounds.top + bounds.height / 2,
-        });
-      },
-    };
-  };
-  const pageDropClass = (kind: "shortcut" | "app", id: string, workspaceId: string) => {
-    if (pageDrop?.workspaceId !== workspaceId || pageDrop.key !== pageKey(kind, id)) return "";
-    return pageDrop.after ? " page-drop-after" : " page-drop-before";
-  };
-  const renderAppRow = (app: AppInfo, workspaceId?: string, as: "div" | "li" = "div") => {
+  const renderAppRow = (app: AppInfo) => {
     const tab = appTab(app.appId);
-    const Row = as;
     const openAppMenu = (event: ReactMouseEvent<HTMLElement>) =>
-      openContextMenu(event, { kind: "app", app, workspaceId, tabId: tab?.id });
-    return <Row className={`row app-row${tab?.active ? " active" : ""}${workspaceId ? pageDropClass("app", app.appId, workspaceId) : ""}`} key={`${workspaceId || "all"}:${app.appId}`} {...(workspaceId ? pageDragProps("app", app.appId, workspaceId) : {})} onContextMenu={openAppMenu}>
+      openContextMenu(event, { kind: "app", app, tabId: tab?.id });
+    return <div className={`row app-row${tab?.active ? " active" : ""}`} key={app.appId} onContextMenu={openAppMenu}>
       <button
         className="row-main"
         title={
@@ -1079,9 +851,8 @@ export default function App() {
         }
         disabled={starting.includes(app.appId)}
         onClick={() => {
-          if (tab && (!workspaceId || tab.workspaceId === workspaceId) &&
-              app.status === "ready" && sameOrigin(tab.url, app.previewUrl)) void act({ type: "TAB_FOCUS", tabId: tab.id });
-          else void appAction(app, "APP_START", workspaceId);
+          if (tab && app.status === "ready" && sameOrigin(tab.url, app.previewUrl)) void act({ type: "TAB_FOCUS", tabId: tab.id });
+          else void appAction(app, "APP_START");
         }}
       >
         <span className={`row-icon${!(app.status === "ready" || starting.includes(app.appId) || Boolean(tab)) ? " is-closed" : ""}`}><TabIcon
@@ -1105,7 +876,7 @@ export default function App() {
           <Tool
             label={t("stop")}
             icon="stop"
-            onClick={() => void appAction(app, "APP_STOP", workspaceId)}
+            onClick={() => void appAction(app, "APP_STOP")}
             disabled={starting.includes(app.appId)}
           />
         )}
@@ -1120,7 +891,7 @@ export default function App() {
           <Icon name="more" />
         </button>
       </div>
-    </Row>;
+    </div>;
   };
   const renderApps = (heading = true) => (<section className="local-apps">
     {heading && <div className="section-heading">
@@ -1141,24 +912,10 @@ export default function App() {
   const renderWorkspace = (workspace: Workspace, heading = true) => {
     const tabs = view.tabs.filter((t) => t.workspaceId === workspace.id);
     const shortcuts = view.config.shortcuts.filter((s) => s.workspaceId === workspace.id);
-    const savedTabs = pageRows(tabs, shortcuts,
-      view.savedTabs.filter((tab) => tab.workspaceId === workspace.id))
-      .flatMap((row) => row.savedTab ? [row.savedTab] : []);
+    const rows = workspaceRows(view.tabs, view.config.shortcuts, view.savedTabs,
+      view.config.apps, workspace.id, workspace.pageOrder);
+    const savedTabs = rows.flatMap((row) => row.kind === "page" && row.savedTab ? [row.savedTab] : []);
 
-    // Dock 上的固定网页：遍历 shortcuts，查找其在当前工作区是否有打开的 tab
-    const pinnedItems = shortcuts.map((shortcut) => {
-      const match = tabs.find((t) => t.shortcutId === shortcut.id || (!t.shortcutId && sameOrigin(t.url, shortcut.url) && t.url === shortcut.url));
-      return { shortcut, tab: match };
-    });
-
-    // 关联到当前工作区的本地应用
-    const linkedAppIds = view.config.apps.filter((link) => link.workspaceId === workspace.id).map((l) => l.appId);
-    const linkedApps = linkedAppIds.map((id) => apps.find((a) => a.appId === id)).filter((a): a is AppInfo => Boolean(a));
-
-    const hasDock = pinnedItems.length > 0 || linkedApps.length > 0;
-
-    // 下方标签列表：展示当前所有打开的标签页（tabs）以及待恢复的标签（savedTabs）！
-    // 每一个打开的标签若属于某个固定页，则其右侧图钉显示为实心固定态，点击可取消固定。
     return <>
         {heading && <div className="section-heading">
           <h1>{workspace.name}</h1>
@@ -1166,98 +923,19 @@ export default function App() {
           {workspaceMenu(workspace)}
         </div>
         }
-        {hasDock && (
-          <div className="app-dock-container">
-          <div className="app-dock" role="toolbar" aria-label="App Dock" onMouseLeave={() => setHoveredDockItem(undefined)}>
-            {pinnedItems.map(({ shortcut: pinned, tab: tabItem }) => {
-              const isRunning = Boolean(tabItem);
-              const isActive = Boolean(tabItem?.active);
-              return (
-                <div
-                  key={`dock:shortcut:${pinned.id}`}
-                  className={`dock-item${isRunning ? " is-running" : ""}${isActive ? " is-active" : ""}${pageDropClass("shortcut", pinned.id, workspace.id)}`}
-                  aria-label={pinned.name}
-                  onMouseEnter={(event) => setHoveredDockItem({ workspaceId: workspace.id, name: pinned.name, item: event.currentTarget })}
-                  onClick={() => {
-                    if (tabItem) void act({ type: "TAB_FOCUS", tabId: tabItem.id });
-                    else void act({ type: "SHORTCUT_OPEN", id: pinned.id });
-                  }}
-                  onContextMenu={(event) => openContextMenu(event, {
-                    kind: "dock",
-                    item: { kind: "shortcut", shortcut: pinned, workspaceId: workspace.id, tabId: tabItem?.id },
-                  })}
-                  {...pageDragProps("shortcut", pinned.id, workspace.id, tabItem?.id)}
-                >
-                  <TabIcon
-                    dock
-                    src={tabItem?.favicon}
-                    pageUrl={pinned.url}
-                    fallbackSrc={sameOrigin(view.iconSources[`page:${pinned.id}`]?.pageUrl, pinned.url)
-                      ? view.iconSources[`page:${pinned.id}`].iconUrl : undefined}
-                    revision={iconRevisions[pinned.url || ""]}
-                  />
-
-                </div>
-              );
-            })}
-            {pinnedItems.length > 0 && linkedApps.length > 0 && (
-              <div className="dock-separator" aria-hidden="true" />
-            )}
-            {linkedApps.map((app) => {
-              const tab = appTab(app.appId);
-              const isRunning = app.status === "ready" || starting.includes(app.appId) || Boolean(tab);
-              const isActive = Boolean(tab?.active && tab.workspaceId === workspace.id);
-              const label = app.status === "ready" ? `${app.displayName} · ${t("status_ready")}` : app.displayName;
-              return (
-                <div
-                  key={`dock:app:${app.appId}`}
-                  className={`dock-item${isRunning ? " is-running" : ""}${isActive ? " is-active" : ""}${pageDropClass("app", app.appId, workspace.id)}`}
-                  aria-label={label}
-                  onMouseEnter={(event) => setHoveredDockItem({ workspaceId: workspace.id, name: label, item: event.currentTarget })}
-                  onClick={() => {
-                    if (tab?.workspaceId === workspace.id && app.status === "ready" && sameOrigin(tab.url, app.previewUrl)) {
-                      void act({ type: "TAB_FOCUS", tabId: tab.id });
-                    } else {
-                      void appAction(app, "APP_START", workspace.id);
-                    }
-                  }}
-                  onContextMenu={(event) => openContextMenu(event, {
-                    kind: "dock",
-                    item: { kind: "app", app, workspaceId: workspace.id, tabId: tab?.id },
-                  })}
-                  {...pageDragProps("app", app.appId, workspace.id)}
-                >
-                  <TabIcon
-                    dock
-                    src={tab?.favicon}
-                    pageUrl={app.previewUrl || tab?.url}
-                    storedImage={sameOrigin(view.iconSources[`app:${app.appId}`]?.pageUrl, app.previewUrl)
-                      ? view.iconSources[`app:${app.appId}`].image : undefined}
-                    fallbackSrc={sameOrigin(view.iconSources[`app:${app.appId}`]?.pageUrl, app.previewUrl)
-                      ? view.iconSources[`app:${app.appId}`].iconUrl : undefined}
-                    revision={iconRevisions[app.previewUrl]}
-                  />
-                  <span className="local-badge" aria-hidden="true">&gt;_</span>
-
-                </div>
-              );
-            })}
-            <button
-              className="dock-add-btn"
-              type="button"
-              title={t("addPinnedPage")}
-              onClick={() => setEditor({ kind: "shortcut", workspaceId: workspace.id })}
-            >
-              <Icon name="plus" size={13} />
-            </button>
-          </div>
-          {hoveredDockItem?.workspaceId === workspace.id && (
-            <div className="dock-item-name" aria-hidden="true">
-              <span ref={dockItemNameRef}>{hoveredDockItem.name}</span>
-            </div>
-          )}
-          </div>
-        )}
+        <WorkspaceDock
+          key={workspace.id}
+          workspaceId={workspace.id}
+          rows={rows}
+          view={view}
+          apps={apps}
+          starting={starting}
+          iconRevisions={iconRevisions}
+          onAction={act}
+          onStart={(app) => void appAction(app, "APP_START", workspace.id)}
+          onAdd={() => setEditor({ kind: "shortcut", workspaceId: workspace.id })}
+          onMenu={(item, anchor) => showContextMenu({ kind: "dock", item }, anchor)}
+        />
         <section aria-label={t("tabsSection")} className="tabs">
           <ul>
             {/* 1. 当前所有打开的标签页 (无论是通过 Dock 打开还是普通打开) */}
@@ -1269,7 +947,6 @@ export default function App() {
                   event.dataTransfer.setData("tab", String(tabItem.id));
                   event.dataTransfer.setData("sourceWorkspace", workspace.id);
                 },
-                onDragEnd: () => setPageDrop(undefined),
                 onDragOver: (event: ReactDragEvent<HTMLElement>) => {
                   if (!event.dataTransfer.types.includes("page")) event.preventDefault();
                 },
@@ -1436,6 +1113,28 @@ export default function App() {
     </>;
   };
   const close = () => setEditor(undefined);
+  const dropInWorkspace = (event: ReactDragEvent<HTMLElement>, workspaceId: string, after = false) => {
+    event.preventDefault();
+    const transfer = event.dataTransfer;
+    const draggedWorkspace = transfer.getData("workspace");
+    if (draggedWorkspace) {
+      if (draggedWorkspace === workspaceId) return;
+      const ids = view.config.workspaces.map((workspace) => workspace.id).filter((id) => id !== draggedWorkspace);
+      ids.splice(ids.indexOf(workspaceId) + Number(after), 0, draggedWorkspace);
+      void act({ type: "WORKSPACE_REORDER", ids });
+      return;
+    }
+    const sourceWorkspaceId = transfer.getData("sourceWorkspace");
+    if (!sourceWorkspaceId || sourceWorkspaceId === workspaceId) return;
+    const page = transfer.getData("page");
+    const entry = parsePageKey(page);
+    const tab = transfer.getData("tab");
+    if (entry?.kind === "shortcut") {
+      void act({ type: "SHORTCUT_MOVE_WORKSPACE", id: entry.id, sourceWorkspaceId, workspaceId });
+    } else if (!page && tab) {
+      void act({ type: "TAB_MOVE_WORKSPACE", tabId: Number(tab), sourceWorkspaceId, workspaceId });
+    }
+  };
   const appWithError = panelError?.app;
   const editorWorkspace = view.config.workspaces.find((w) =>
     (editor?.kind === "workspace" || editor?.kind === "delete") && w.id === editor.id,
@@ -1467,7 +1166,7 @@ export default function App() {
             ? dockMenuItems(target.item)
             : appMenuItems(target.app, target.workspaceId, target.tabId);
         return items && (
-          <ContextMenu x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu}>
+          <ContextMenu x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} keyboardTrigger={contextMenu.keyboardTrigger}>
             {items}
           </ContextMenu>
         );
@@ -1489,29 +1188,7 @@ export default function App() {
               onContextMenu={(event) => openContextMenu(event, { kind: "workspace", id: w.id })}
               onDragStart={(e) => e.dataTransfer.setData("workspace", w.id)}
               onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const tabId = e.dataTransfer.getData("tab");
-                const page = e.dataTransfer.getData("page");
-                const source = e.dataTransfer.getData("sourceWorkspace");
-                if (page.startsWith("shortcut:") && source && source !== w.id)
-                  void act({ type: "SHORTCUT_MOVE_WORKSPACE", id: page.slice("shortcut:".length), sourceWorkspaceId: source, workspaceId: w.id });
-                else if (tabId && !page)
-                  void act({
-                    type: "TAB_MOVE_WORKSPACE",
-                    workspaceId: w.id,
-                    sourceWorkspaceId: workspace.id,
-                    tabId: Number(tabId),
-                  });
-                const from = e.dataTransfer.getData("workspace");
-                if (from && from !== w.id) {
-                  const ids = view.config.workspaces
-                    .map((w) => w.id)
-                    .filter((id) => id !== from);
-                  ids.splice(ids.indexOf(w.id), 0, from);
-                  void act({ type: "WORKSPACE_REORDER", ids });
-                }
-              }}
+              onDrop={(event) => dropInWorkspace(event, w.id)}
               onClick={() => { setShowApps(false); void act({ type: "WORKSPACE_ACTIVATE", id: w.id }); }}
             >
               <span className={`dot ${w.color}${hasTabs ? "" : " is-inactive"}`} />
@@ -1571,21 +1248,9 @@ export default function App() {
                 }
               }}
               onDrop={(event) => {
-                event.preventDefault();
                 setDropPosition(undefined);
-                const from = event.dataTransfer.getData("workspace");
-                const tabId = event.dataTransfer.getData("tab");
-                const source = event.dataTransfer.getData("sourceWorkspace");
-                if (from && from !== item.id) {
-                  const ids = view.config.workspaces.map((w) => w.id).filter((id) => id !== from);
-                  const rect = event.currentTarget.getBoundingClientRect();
-                  ids.splice(ids.indexOf(item.id) + (event.clientY > rect.top + rect.height / 2 ? 1 : 0), 0, from);
-                  void act({ type: "WORKSPACE_REORDER", ids });
-                } else if (event.dataTransfer.getData("page").startsWith("shortcut:") && source && source !== item.id) {
-                  void act({ type: "SHORTCUT_MOVE_WORKSPACE", id: event.dataTransfer.getData("page").slice("shortcut:".length), sourceWorkspaceId: source, workspaceId: item.id });
-                } else if (tabId && !event.dataTransfer.getData("page") && source && source !== item.id) {
-                  void act({ type: "TAB_MOVE_WORKSPACE", workspaceId: item.id, sourceWorkspaceId: source, tabId: Number(tabId) });
-                }
+                const rect = event.currentTarget.getBoundingClientRect();
+                dropInWorkspace(event, item.id, event.clientY > rect.top + rect.height / 2);
               }}>
               <div className="group-heading" draggable onDragStart={(event) => { event.dataTransfer.setData("workspace", item.id); setDraggingWorkspace(item.id); }} onDragEnd={() => { setDraggingWorkspace(undefined); setDropPosition(undefined); }}>
                 <button className="group-toggle" aria-expanded={isOpen} onClick={() => toggleWorkspace(item.id)}>
@@ -1997,315 +1662,5 @@ export default function App() {
       {extension && !privacyAcked && <PrivacyGate onStart={acknowledgePrivacy} />}
       </div>
     </I18nProvider>
-  );
-}
-function AppEditor({
-  config,
-  busy,
-  workspaces = [],
-  workspaceId,
-  save,
-  remove,
-}: {
-  config?: AppConfig;
-  busy: boolean;
-  workspaces?: { id: string; name: string }[];
-  workspaceId?: string;
-  save: (config: AppConfig, workspaceId?: string) => Promise<void>;
-  remove?: () => Promise<void>;
-}) {
-  const { t } = useI18n();
-  const [template, setTemplate] = useState("custom");
-  const [directory, setDirectory] = useState(config?.workingDirectory || "");
-  const [picking, setPicking] = useState(false);
-  const [checkingPorts, setCheckingPorts] = useState(false);
-  const [portErrors, setPortErrors] = useState<Partial<Record<"frontendPort" | "backendPort", number>>>({});
-  const [parseError, setParseError] = useState("");
-  const initialEnvironment = { ...config?.environment };
-  delete initialEnvironment.FRONTEND_PORT;
-  delete initialEnvironment.PORT;
-  const templates: Record<
-    string,
-    { executable: string; args: string }
-  > = {
-    vite: {
-      executable: "npm.cmd",
-      args: '["run","dev","--","--host","127.0.0.1"]',
-    },
-    next: {
-      executable: "npm.cmd",
-      args: '["run","dev","--","--hostname","127.0.0.1"]',
-    },
-    fastapi: {
-      executable: "python.exe",
-      args: '["-m","uvicorn","main:app","--host","127.0.0.1"]',
-    },
-  };
-  const selected = templates[template];
-  const requiresExecutable = !config && !selected;
-  const requiredMark = <span className="danger" aria-hidden="true"> *</span>;
-  const executableField = (
-    <label>
-      <span>{t("appExecutable")}{requiresExecutable && requiredMark}</span>
-      <input
-        key={template}
-        name="executable"
-        required
-        placeholder="npm.cmd"
-        defaultValue={config?.executable || selected?.executable}
-      />
-    </label>
-  );
-  const portFields = [
-    { name: "frontendPort", label: "appFrontendPort", value: config?.environment?.FRONTEND_PORT },
-    { name: "backendPort", label: "appBackendPort", value: config?.environment?.PORT },
-  ] as const;
-  const portInputs = portFields.map(({ name, label, value }) => (
-    <label key={name}>
-      {t(label)}
-      <input
-        name={name}
-        type="number"
-        min={1}
-        max={65535}
-        step={1}
-        placeholder={t("appPortDefault")}
-        defaultValue={value}
-        aria-invalid={Boolean(portErrors[name])}
-        aria-describedby={portErrors[name] ? `app-${name}-error` : undefined}
-        onInput={() => setPortErrors((previous) => ({ ...previous, [name]: undefined }))}
-      />
-      {portErrors[name] && (
-        <span id={`app-${name}-error`} className="danger" role="alert">
-          {t("appPortUnavailable", { port: portErrors[name] })}
-        </span>
-      )}
-    </label>
-  ));
-  return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (busy || checkingPorts) return;
-        const form = e.currentTarget;
-        const d = new FormData(form);
-        let args: string[];
-        let environment: Record<string, string>;
-        try {
-          const parsed: unknown = JSON.parse(String(d.get("args")).trim() || "[]");
-          if (!Array.isArray(parsed) || !parsed.every((arg) => typeof arg === "string")) {
-            throw new Error();
-          }
-          args = parsed;
-        } catch {
-          setParseError(t("appArgsError"));
-          return;
-        }
-        try {
-          const parsed: unknown = JSON.parse(
-            String(d.get("environment")).trim() || "{}",
-          );
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
-              !Object.values(parsed).every((value) => typeof value === "string")) {
-            throw new Error();
-          }
-          environment = parsed as Record<string, string>;
-        } catch {
-          setParseError(t("appEnvError"));
-          return;
-        }
-        const frontendPort = d.get("frontendPort") ? String(Number(d.get("frontendPort"))) : "";
-        const backendPort = d.get("backendPort") ? String(Number(d.get("backendPort"))) : "";
-        const ports = [...new Set([frontendPort, backendPort].filter(Boolean).map(Number))];
-        setParseError("");
-        setPortErrors({});
-        if (ports.length > 0) {
-          setCheckingPorts(true);
-          try {
-            const unavailable = await send<number[]>({ type: "NATIVE", method: "APP_CHECK_PORTS", ports });
-            if (!form.isConnected) return;
-            const errors: typeof portErrors = {};
-            let firstInvalid: HTMLInputElement | undefined;
-            for (const { name } of portFields) {
-              const input = form.elements.namedItem(name) as HTMLInputElement;
-              if (input.value !== d.get(name)) return;
-              if (unavailable.includes(input.valueAsNumber)) {
-                errors[name] = input.valueAsNumber;
-                firstInvalid ??= input;
-              }
-            }
-            if (firstInvalid) {
-              setPortErrors(errors);
-              const options = firstInvalid.closest("details");
-              if (options) options.open = true;
-              firstInvalid.focus();
-              return;
-            }
-          } catch {
-            setParseError(t("appPortCheckFailed"));
-            return;
-          } finally {
-            setCheckingPorts(false);
-          }
-        }
-        if (frontendPort) environment.FRONTEND_PORT = frontendPort;
-        else delete environment.FRONTEND_PORT;
-        if (backendPort) environment.PORT = backendPort;
-        else delete environment.PORT;
-
-        let previewUrl = String(d.get("url")).trim();
-        let healthUrl = String(d.get("health")).trim();
-        if (frontendPort && frontendPort !== (config?.environment?.FRONTEND_PORT || "")) {
-          const address = new URL(previewUrl || "http://127.0.0.1");
-          address.port = frontendPort;
-          previewUrl = address.toString();
-        } else if (!frontendPort && config?.environment?.FRONTEND_PORT && previewUrl === config.previewUrl) {
-          previewUrl = "";
-        }
-        if (backendPort && healthUrl && backendPort !== (config?.environment?.PORT || "")) {
-          const address = new URL(healthUrl);
-          address.port = backendPort;
-          healthUrl = address.toString();
-        } else if (!backendPort && config?.environment?.PORT && healthUrl === config.healthUrl) {
-          healthUrl = "";
-        }
-        await save({
-          appId: config?.appId || crypto.randomUUID(),
-          displayName: String(d.get("name")),
-          workingDirectory: String(d.get("directory")),
-          executable: String(d.get("executable")),
-          arguments: args,
-          previewUrl,
-          healthUrl,
-          startupTimeoutMs: Number(d.get("timeout")) * 1000,
-          environment,
-          approvedByUser: true,
-        }, config ? undefined : String(d.get("workspace") || "") || undefined);
-      }}
-    >
-      <label>
-        <span>{t("name")}{requiredMark}</span>
-        <input name="name" required defaultValue={config?.displayName} />
-      </label>
-      <div className="directory-group">
-        <label htmlFor="app-directory">{t("appDirectory")}{requiredMark}</label>
-        <div className="directory-field">
-        <input id="app-directory" name="directory" required placeholder="D:\Projects\my-app" value={directory} onChange={(e) => setDirectory(e.target.value)} />
-        <button type="button" disabled={picking} onClick={async () => {
-          setPicking(true);
-          setParseError("");
-          try {
-            const result = await send<{ path: string }>({ type: "NATIVE", method: "PICK_DIRECTORY" });
-            if (result.path) setDirectory(result.path);
-          } catch (e) {
-            setParseError((e as Error).message);
-          } finally {
-            setPicking(false);
-          }
-        }}>{picking ? t("browsing") : t("browse")}</button>
-        </div>
-      </div>
-      {requiresExecutable && executableField}
-      {config && portInputs}
-      <details onInvalidCapture={(e) => {
-        e.currentTarget.open = true;
-      }}>
-        <summary>{t("appStartupOptions")}</summary>
-        {!config && (
-          <label>
-            {t("appType")}
-            <select
-              value={template}
-              onChange={(e) => {
-                setTemplate(e.target.value);
-                setParseError("");
-              }}
-            >
-              <option value="custom">{t("appTypeCustom")}</option>
-              <option value="vite">Vite</option>
-              <option value="next">Next.js</option>
-              <option value="fastapi">FastAPI</option>
-            </select>
-          </label>
-        )}
-        {!config && workspaces.length > 0 && (
-          <label>
-            {t("appWorkspace")}
-            <select name="workspace" defaultValue={workspaceId || workspaces[0].id}>
-              {workspaces.map((w) => (
-                <option value={w.id} key={w.id}>{w.name}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        {!requiresExecutable && executableField}
-        {!config && portInputs}
-        <label>
-          {t("appArgs")}
-          <textarea
-            key={template}
-            name="args"
-            rows={2}
-            spellCheck={false}
-            placeholder={t("appArgsPlaceholder")}
-            defaultValue={config?.arguments?.length
-              ? JSON.stringify(config.arguments)
-              : selected?.args}
-          />
-        </label>
-        <label>
-          {t("appUrl")}
-          <input
-            name="url"
-            type="url"
-            placeholder={t("appUrlPlaceholder")}
-            defaultValue={config?.previewUrl}
-          />
-        </label>
-        <label>
-          {t("appEnv")}
-          <textarea
-            name="environment"
-            rows={3}
-            spellCheck={false}
-            defaultValue={JSON.stringify(initialEnvironment)}
-          />
-        </label>
-        <label>
-          {t("appHealthcheck")}
-          <input name="health" type="url" defaultValue={config?.healthUrl} />
-        </label>
-        <label>
-          {t("appTimeout")}
-          <input
-            name="timeout"
-            type="number"
-            min={5}
-            max={180}
-            defaultValue={(config?.startupTimeoutMs || 30000) / 1000}
-          />
-        </label>
-      </details>
-      <div className="form-actions">
-        {remove && (
-          <button
-            type="button"
-            className="danger"
-            disabled={busy || checkingPorts}
-            onClick={() => void remove()}
-          >
-            {t("deleteApp")}
-          </button>
-        )}
-        <button className="primary" disabled={busy || checkingPorts}>
-          {t("save")}
-        </button>
-      </div>
-      {parseError && (
-        <p className="error" role="alert">
-          {parseError}
-        </p>
-      )}
-    </form>
   );
 }
