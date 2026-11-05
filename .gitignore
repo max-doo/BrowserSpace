@@ -2,3 +2,4 @@ node_modules/
 dist/
 *.tsbuildinfo
 .impeccable/review/
+.playwright-mcp/

@@ -1,4 +1,4 @@
-# TabSpace 上架 Chrome 应用商店 SOP
+# TabSpace – Browser Workspaces 上架 Chrome 应用商店 SOP
 
 > 适用版本：0.1.0  
 > 编写日期：2026-11-04  
@@ -8,9 +8,9 @@
 
 ## 0. 先看结论
 
-TabSpace 可以上架。以下 5 项是上架前必须确认的问题；截至 2026-11-04，隐私说明、语言包和图标已完成，名称暂缓，商店素材与账号仍待办：
+TabSpace – Browser Workspaces 可以上架。以下 5 项是上架前必须确认的问题；截至 2026-11-04，隐私说明、语言包、图标与名称已完成，商店素材与账号仍待办：
 
-1. **名称冲突**：商店里已有至少 5 个名为 TabSpace / Tabspace 的扩展，其中一个是 “TabSpace – Workspace Manager”。名称在 manifest 中，上传后不能在仪表盘里改，必须先定名。
+1. **名称已定稿**：最终名称为 `TabSpace – Browser Workspaces`。商店里已有至少 5 个 TabSpace 系列扩展，其中 “TabSpace – Workspace Manager” 与本名称较为接近；manifest `name` 上传后不能在仪表盘里改，提交前建议再做一次商标与商店搜索。
 2. **隐私政策**：扩展读取标签页 URL、标题、图标，并搜索浏览历史。即使数据只留在本机，Chrome Web Store 也要求公开隐私政策，并在仪表盘填写数据处理声明。仓库内已加入内置政策页，仍需替换占位符并托管到公开 URL。
 3. **应用内隐私披露与同意**：使用浏览活动属于 Limited Use 的重点监管范围，商店页面和扩展界面都要有显著说明。已实现一次性首次说明卡，点击“开始使用”后不再打扰。
 4. **history 权限已决定保留**：历史搜索是搜索体验的一部分，继续保持必需权限，不增加运行时权限请求；通过首次说明卡和隐私政策披露用途。
@@ -34,7 +34,9 @@ TabSpace 可以上架。以下 5 项是上架前必须确认的问题；截至 2
 
 ### 1.1 名称与商标
 
-先在商店搜索并确认名称可用：
+最终名称：**`TabSpace – Browser Workspaces`**（中间为 en dash，manifest、商店名称与隐私政策需逐字一致）。
+
+商店中已有的相近名称：
 
 - `TabSpace – Workspace Manager`
 - `TabSpace - Split Tab Manager`
@@ -42,12 +44,11 @@ TabSpace 可以上架。以下 5 项是上架前必须确认的问题；截至 2
 - `TabSpace`（Matthew Radford）
 - `Tabspace`
 
-建议：
+注意：
 
-- 不要只叫 `TabSpace`，否则用户无法区分，也容易收到商标或仿冒投诉。
-- 至少加一个独特后缀，例如 `TabSpace Workspaces` 仍可能与现有产品混淆；更稳妥的是使用新的独立品牌名。
-- 定名后再改 `apps/extension/manifest.json` 的 `name`。manifest 元数据上传后不能在仪表盘修改。
-- 同时检查域名、GitHub 组织名、商标数据库；不要求注册域名，但名称不能侵犯他人商标。
+- 名称已在上传前定稿；manifest 元数据上传后不能在仪表盘修改。
+- 与 `TabSpace – Workspace Manager` 仍有一定相似度。正式提交前建议再做一次商标库与商店搜索，确认没有新的冲突。
+- 同时检查域名、GitHub 组织名；不要求注册域名，但名称不能侵犯他人商标。
 
 ### 1.2 Manifest 元数据
 
@@ -55,7 +56,7 @@ TabSpace 可以上架。以下 5 项是上架前必须确认的问题；截至 2
 
 ```json
 {
-  "name": "TabSpace",
+  "name": "TabSpace – Browser Workspaces",
   "description": "__MSG_appDescription__",
   "version": "0.1.0",
   "default_locale": "en",
@@ -74,7 +75,7 @@ TabSpace 可以上架。以下 5 项是上架前必须确认的问题；截至 2
   - `apps/extension/public/_locales/en/messages.json`
   - `apps/extension/public/_locales/zh_CN/messages.json`
   - `description`、`commands.*.description`、`action.default_title` 使用 `__MSG_*__`
-- `name` 仍为 `TabSpace`，待定名后再改；名称上传后不能在仪表盘修改。
+- `name` 已定稿为 `TabSpace – Browser Workspaces`；名称上传后不能在仪表盘修改。
 - 当前界面已有中英文，商店资料也建议提供英文，方便全球审核员理解。
 - 删除 manifest 中的注释；上传报 “Cannot parse the manifest” 时先检查这一点。
 
@@ -332,7 +333,7 @@ Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.
 
 | 字段 | 说明 | 建议 |
 | --- | --- | --- |
-| Item name | 来自 manifest，上传后不可在仪表盘改 | 先定名 |
+| Item name | 来自 manifest，上传后不可在仪表盘改 | 已定稿：`TabSpace – Browser Workspaces` |
 | Summary | 约 132 字符，来自 manifest description | 写清“工作区 + 本地应用 + 本地存储” |
 | Detailed description | 上限约 16,000 字符（以仪表盘为准） | 用附录 B 的中英文文案 |
 | Category | 建议 `Productivity` | 不要选多个不相关分类 |
@@ -347,9 +348,9 @@ Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.
 
 ### 5.2 商店文案（可直接改）
 
-**中文名称（若保留品牌）**
+**中文名称**
 
-> TabSpace — 标签工作区与本地应用
+> TabSpace – Browser Workspaces
 
 **中文摘要（≤132 字符）**
 
@@ -369,9 +370,9 @@ Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.
 >
 > 要求：Chrome 116+。本地应用功能仅支持 Windows，需要从发布页单独安装本地组件。
 
-**English name（if kept）**
+**English name**
 
-> TabSpace — Tab Workspaces & Local Apps
+> TabSpace – Browser Workspaces
 
 **English summary (≤132 chars)**
 
@@ -571,7 +572,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Exten
 
 ### 代码与合规
 
-- [ ] 名称已查重，manifest `name` 已定稿
+- [x] 名称已定稿：`TabSpace – Browser Workspaces`（提交前建议再查一次商标与商店）
 - [x] manifest 描述 ≤132 字符，中英文语言包已加入
 - [ ] 版本号已提升，且高于上一版
 - [x] `history` 保留为必需权限，首次说明与隐私政策已披露
@@ -647,7 +648,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Exten
 | `history` 权限 | 已决定保留为必需权限，不做运行时权限请求；`tests/locales.test.ts` 锁定该决定 |
 | 隐私页深浅色可读性 | 已完成：修复样式顺序导致深色模式卡片文字不可读的问题，浅色/深色均已核对 |
 | 安装包 | 已完成：`dist/TabSpace-0.1.0.zip`（约 139 KB），含 `_locales`、`privacy.html`、图标，不含设计源文件 |
-| 名称 | 暂缓，待定 |
+| 名称 | 已定稿：`TabSpace – Browser Workspaces`，已同步到 manifest、侧栏标题、语言包、隐私页与 README |
 | 首次说明卡实测 | 待办：需在真实 Chrome 侧栏中点击验证；侧栏后端会拒绝普通标签页发来的消息，未用普通标签页绕过 |
 | 商店截图、促销图、账号注册、公开隐私政策 URL | 待办 |
 
@@ -658,7 +659,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Exten
 > 以下为模板，发布前替换 `[开发者名称]`、`[联系邮箱]`、`[生效日期]`、`[隐私政策 URL]`，并请法律专业人士确认。
 
 ```markdown
-# TabSpace 隐私政策
+# TabSpace – Browser Workspaces 隐私政策
 
 生效日期：[生效日期]
 开发者：[开发者名称]
@@ -666,7 +667,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Exten
 
 ## 1. 适用范围
 
-本政策适用于 Chrome 扩展 TabSpace（以下简称“本扩展”）。
+本政策适用于 Chrome 扩展 TabSpace – Browser Workspaces（以下简称“本扩展”）。
 
 ## 2. 我们处理哪些数据
 
@@ -730,7 +731,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Exten
 
 ## 12. Limited Use
 
-TabSpace 对用户数据的使用遵守 Chrome Web Store User Data Policy，包括 Limited Use 要求。我们仅将数据用于提供和改进本扩展已披露的单一用途，不出售用户数据，不将数据用于个性化广告、信贷评估或与单一用途无关的目的。
+本扩展对用户数据的使用遵守 Chrome Web Store User Data Policy，包括 Limited Use 要求。我们仅将数据用于提供和改进本扩展已披露的单一用途，不出售用户数据，不将数据用于个性化广告、信贷评估或与单一用途无关的目的。
 ```
 
 托管建议：

@@ -359,6 +359,7 @@ export default function App() {
   const [grouped, setGrouped] = useState(() => localStorage.getItem("workspace-view") === "grouped");
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [appsCollapsed, setAppsCollapsed] = useState(false);
+  const initialCollapseApplied = useRef(false);
   const [draggingWorkspace, setDraggingWorkspace] = useState<string>();
   const [draggingPage, setDraggingPage] = useState<{ key: string; workspaceId: string }>();
   const [pageDrop, setPageDrop] = useState<{ key: string; workspaceId: string; after: boolean }>();
@@ -415,13 +416,14 @@ export default function App() {
       if (activeRect.left < listRect.left) list.scrollLeft += activeRect.left - listRect.left;
       else if (activeRect.right > listRect.right) list.scrollLeft += activeRect.right - listRect.right;
     }
+    // Reordering moves tabs without resizing them, so ResizeObserver alone misses it.
     updateWorkspaceOverflow();
     const observer = new ResizeObserver(updateWorkspaceOverflow);
     observer.observe(list);
     if (workspaceNavRef.current) observer.observe(workspaceNavRef.current);
     list.querySelectorAll("button").forEach((button) => observer.observe(button));
     return () => observer.disconnect();
-  }, [view?.activeId, view?.config.workspaces.length, showApps, grouped, updateWorkspaceOverflow]);
+  }, [view?.activeId, view?.config.workspaces, showApps, grouped, updateWorkspaceOverflow]);
   const [workspaceContextMenu, setWorkspaceContextMenu] = useState<{ id: string; x: number; y: number }>();
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const contextTriggerRef = useRef<HTMLButtonElement>(null);
@@ -691,6 +693,33 @@ export default function App() {
       setCollapsed((items) => items.filter((item) => item !== id));
     }
   }, [view?.activeId]);
+  const applySmartCollapse = useCallback((currentView?: View) => {
+    const v = currentView ?? view;
+    if (!v) return;
+    const hasRunningApps = v.tabs.some((t) => Boolean(t.appId));
+    setAppsCollapsed(!hasRunningApps);
+
+    const hasAnyTabs = v.tabs.some((t) => Boolean(t.workspaceId));
+    const activeWsId = v.tabs.find((t) => t.active)?.workspaceId ?? v.activeId;
+
+    const inactiveWorkspaceIds = v.config.workspaces
+      .filter((w) => !w.hidden)
+      .filter((w) => {
+        const hasTabs = v.tabs.some((t) => t.workspaceId === w.id);
+        if (hasTabs) return false;
+        if (!hasAnyTabs && w.id === activeWsId) return false;
+        return true;
+      })
+      .map((w) => w.id);
+
+    setCollapsed(inactiveWorkspaceIds);
+  }, [view]);
+  useEffect(() => {
+    if (view && grouped && !initialCollapseApplied.current) {
+      initialCollapseApplied.current = true;
+      applySmartCollapse(view);
+    }
+  }, [view, grouped, applySmartCollapse]);
   if (!view)
     return (
       <div className="boot" role="status">
@@ -707,6 +736,10 @@ export default function App() {
   const activeTab = view.tabs.find((t) => t.active);
   const isAppActive = Boolean(activeTab?.appId);
   const currentWorkspaceId = isAppActive ? undefined : (activeTab?.workspaceId ?? workspace?.id);
+  const isWorkspaceOpen = (workspaceId: string) => !collapsed.includes(workspaceId);
+  const toggleWorkspace = (workspaceId: string) => {
+    setCollapsed((items) => items.includes(workspaceId) ? items.filter((id) => id !== workspaceId) : [...items, workspaceId]);
+  };
   const workspaceMenuItems = (workspace: Workspace) => (
             <>
               <button
@@ -1191,45 +1224,49 @@ export default function App() {
         <svg className="workspace-outline" aria-hidden="true"><path d={workspaceOutline} /></svg>
         <div className={`workspace-list-wrap${workspaceOverflow.left ? " overflow-left" : ""}${workspaceOverflow.right ? " overflow-right" : ""}`}>
         <div className="workspace-list" ref={workspaceListRef} onScroll={updateWorkspaceOverflow}>
-        {visibleWorkspaces.map((w) => (
-          <button
-            key={w.id}
-            aria-pressed={!showApps && w.id === workspace.id}
-            data-color={w.color}
-            title={w.name}
-            draggable
-            onContextMenu={(event) => {
-              event.preventDefault();
-              contextTriggerRef.current = event.currentTarget;
-              setWorkspaceContextMenu({ id: w.id, x: event.clientX, y: event.clientY });
-            }}
-            onDragStart={(e) => e.dataTransfer.setData("workspace", w.id)}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const tabId = e.dataTransfer.getData("tab");
-              if (tabId)
-                void act({
-                  type: "TAB_MOVE_WORKSPACE",
-                  workspaceId: w.id,
-                  sourceWorkspaceId: workspace.id,
-                  tabId: Number(tabId),
-                });
-              const from = e.dataTransfer.getData("workspace");
-              if (from && from !== w.id) {
-                const ids = view.config.workspaces
-                  .map((w) => w.id)
-                  .filter((id) => id !== from);
-                ids.splice(ids.indexOf(w.id), 0, from);
-                void act({ type: "WORKSPACE_REORDER", ids });
-              }
-            }}
-            onClick={() => { setShowApps(false); void act({ type: "WORKSPACE_ACTIVATE", id: w.id }); }}
-          >
-            <span className={`dot ${w.color}`} />
-            <span>{w.name}</span>
-          </button>
-        ))}
+        {visibleWorkspaces.map((w) => {
+          const hasTabs = view.tabs.some((t) => t.workspaceId === w.id);
+          return (
+            <button
+              key={w.id}
+              aria-pressed={!showApps && w.id === workspace.id}
+              data-color={w.color}
+              data-has-tabs={hasTabs}
+              title={w.name}
+              draggable
+              onContextMenu={(event) => {
+                event.preventDefault();
+                contextTriggerRef.current = event.currentTarget;
+                setWorkspaceContextMenu({ id: w.id, x: event.clientX, y: event.clientY });
+              }}
+              onDragStart={(e) => e.dataTransfer.setData("workspace", w.id)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const tabId = e.dataTransfer.getData("tab");
+                if (tabId)
+                  void act({
+                    type: "TAB_MOVE_WORKSPACE",
+                    workspaceId: w.id,
+                    sourceWorkspaceId: workspace.id,
+                    tabId: Number(tabId),
+                  });
+                const from = e.dataTransfer.getData("workspace");
+                if (from && from !== w.id) {
+                  const ids = view.config.workspaces
+                    .map((w) => w.id)
+                    .filter((id) => id !== from);
+                  ids.splice(ids.indexOf(w.id), 0, from);
+                  void act({ type: "WORKSPACE_REORDER", ids });
+                }
+              }}
+              onClick={() => { setShowApps(false); void act({ type: "WORKSPACE_ACTIVATE", id: w.id }); }}
+            >
+              <span className={`dot ${w.color}${hasTabs ? "" : " is-inactive"}`} />
+              <span>{w.name}</span>
+            </button>
+          );
+        })}
         </div>
         </div>
         <button
@@ -1253,20 +1290,26 @@ export default function App() {
       </nav>}
       <main>
         {grouped ? <div className="grouped-view">
-          <section className={`workspace-group group-apps${isAppActive ? " is-current" : ""}`}>
-            <div className="group-heading">
-              <button className="group-toggle" aria-expanded={!appsCollapsed} onClick={() => setAppsCollapsed((value) => !value)}>
-                {appsCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
-                <span className="workspace-tag"><LayoutGrid size={14} /><span>{t("appManagement")}</span></span>
-              </button>
-              <Tool label={t("addLocalApp")} icon="plus" onClick={() => { void loadApps(); setEditor({ kind: "app" }); }} />
-            </div>
-            {!appsCollapsed && <div className="group-content">{renderApps(false)}</div>}
-          </section>
+          {(() => {
+            const hasRunningApps = view.tabs.some((t) => Boolean(t.appId));
+            return (
+              <section className={`workspace-group group-apps${isAppActive ? " is-current" : ""}${!hasRunningApps ? " is-inactive" : ""}`} data-has-tabs={hasRunningApps}>
+                <div className="group-heading">
+                  <button className="group-toggle" aria-expanded={!appsCollapsed} onClick={() => setAppsCollapsed((value) => !value)}>
+                    {!appsCollapsed ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                    <span className="workspace-tag"><LayoutGrid size={14} /><span>{t("appManagement")}</span></span>
+                  </button>
+                  <Tool label={t("addLocalApp")} icon="plus" onClick={() => { void loadApps(); setEditor({ kind: "app" }); }} />
+                </div>
+                {!appsCollapsed && <div className="group-content">{renderApps(false)}</div>}
+              </section>
+            );
+          })()}
           {visibleWorkspaces.map((item) => {
-            const isOpen = !collapsed.includes(item.id);
+            const hasTabs = view.tabs.some((tab) => tab.workspaceId === item.id);
+            const isOpen = isWorkspaceOpen(item.id);
             const isCurrent = item.id === currentWorkspaceId;
-            return <section className={`workspace-group ws-${item.color}${isCurrent ? " is-current" : ""}${dropPosition?.id === item.id ? (dropPosition.after ? " drop-after" : " drop-before") : ""}`} data-color={item.color} key={item.id}
+            return <section className={`workspace-group ws-${item.color}${isCurrent ? " is-current" : ""}${!hasTabs ? " is-inactive" : ""}${dropPosition?.id === item.id ? (dropPosition.after ? " drop-after" : " drop-before") : ""}`} data-color={item.color} data-has-tabs={hasTabs} key={item.id}
               onDragOver={(event) => {
                 event.preventDefault();
                 if (draggingWorkspace && draggingWorkspace !== item.id) {
@@ -1291,10 +1334,12 @@ export default function App() {
                 }
               }}>
               <div className="group-heading" draggable onDragStart={(event) => { event.dataTransfer.setData("workspace", item.id); setDraggingWorkspace(item.id); }} onDragEnd={() => { setDraggingWorkspace(undefined); setDropPosition(undefined); }}>
-                <button className="group-toggle" aria-expanded={isOpen} onClick={() => setCollapsed((items) => isOpen ? [...items, item.id] : items.filter((id) => id !== item.id))}>
+                <button className="group-toggle" aria-expanded={isOpen} onClick={() => toggleWorkspace(item.id)}>
                   {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                  <span className="workspace-tag"><span>{item.name}</span></span>
-                  {!view.tabs.some((tab) => tab.workspaceId === item.id) && <small className="workspace-closed">{t("workspaceNotOpen")}</small>}
+                  <span className="workspace-tag">
+                    <span className={`dot ${item.color}${hasTabs ? "" : " is-inactive"}`} />
+                    <span>{item.name}</span>
+                  </span>
                 </button>
                 {workspaceMenu(item)}
               </div>
@@ -1330,10 +1375,16 @@ export default function App() {
           void chrome.tabs.create({ windowId: view.windowId, url }).then(() => setSearchQuery("")).catch((e: Error) => setError(e.message));
         }} />}
         {!extension && <span className="preview-badge">{t("previewBadge")}</span>}
-        <button className="view-switch" onClick={() => setGrouped((value) => {
-          localStorage.setItem("workspace-view", value ? "focus" : "grouped");
-          return !value;
-        })} title={grouped ? t("switchToGrouped") : t("switchToList")}>
+        <button className="view-switch" onClick={() => {
+          setGrouped((value) => {
+            const next = !value;
+            localStorage.setItem("workspace-view", next ? "grouped" : "focus");
+            if (next) {
+              applySmartCollapse();
+            }
+            return next;
+          });
+        }} title={grouped ? t("switchToGrouped") : t("switchToList")}>
           {grouped ? <AppWindow size={15} /> : <List size={15} />}
           <span>{grouped ? t("viewGrouped") : t("viewList")}</span>
         </button>
@@ -1529,6 +1580,39 @@ export default function App() {
           {editor.kind === "settings" && (
             <div className="settings">
               <div className="settings-section">
+                <h3>{t("workspaceSettings")}</h3>
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={view.config.settings.autoGroup}
+                    onChange={(e) =>
+                      void act({
+                        type: "SETTINGS",
+                        settings: {
+                          ...view.config.settings,
+                          autoGroup: e.target.checked,
+                        },
+                      })
+                    }
+                  />
+                  {t("autoGroup")}
+                </label>
+              </div>
+              <div className="settings-section">
+                <h3>{t("shortcutsSettings")}</h3>
+                <p>{t("shortcutsDesc")}</p>
+                <button
+                  onClick={() => {
+                    if (extension)
+                      void chrome.tabs.create({
+                        url: "chrome://extensions/shortcuts",
+                      });
+                  }}
+                >
+                  {t("configureShortcuts")}
+                </button>
+              </div>
+              <div className="settings-section">
                 <h3>{t("language")}</h3>
                 <p>{t("languageDesc")}</p>
                 <select
@@ -1549,69 +1633,36 @@ export default function App() {
                 </select>
               </div>
               <div className="settings-section">
+                <h3>{t("backupSettings")}</h3>
+                <p>{t("backupDesc")}</p>
+                <div className="settings-actions">
+                  <button onClick={download}>{t("exportConfig")}</button>
+                  <label className="file-button">
+                    <span>{t("importConfig")}</span>
+                    <input
+                      type="file"
+                      accept=".json"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          if (file.size > 1024 * 1024)
+                            throw new Error(t("fileTooLarge"));
+                          const config = JSON.parse(await file.text()) as Config;
+                          if (confirm(t("importConfirm")))
+                            await act({ type: "IMPORT", config }, true);
+                        } catch (e) {
+                          setFormError((e as Error).message);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+              <div className="settings-section">
                 <h3>{t("privacy")}</h3>
                 <p>{t("privacyDesc")}</p>
                 <button type="button" onClick={openPrivacyPolicy}>{t("viewPrivacyPolicy")}</button>
-              </div>
-              <div className="settings-section">
-              <h3>{t("workspaceSettings")}</h3>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={view.config.settings.autoGroup}
-                  onChange={(e) =>
-                    void act({
-                      type: "SETTINGS",
-                      settings: {
-                        ...view.config.settings,
-                        autoGroup: e.target.checked,
-                      },
-                    })
-                  }
-                />
-                {t("autoGroup")}
-              </label>
-              </div>
-              <div className="settings-section">
-                <h3>{t("backupSettings")}</h3>
-                <p>{t("backupDesc")}</p>
-              <div className="settings-actions">
-                <button onClick={download}>{t("exportConfig")}</button>
-                <label className="file-button">
-                  <span>{t("importConfig")}</span>
-                  <input
-                    type="file"
-                    accept=".json"
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      try {
-                        if (file.size > 1024 * 1024)
-                          throw new Error(t("fileTooLarge"));
-                        const config = JSON.parse(await file.text()) as Config;
-                        if (confirm(t("importConfirm")))
-                          await act({ type: "IMPORT", config }, true);
-                      } catch (e) {
-                        setFormError((e as Error).message);
-                      }
-                    }}
-                  />
-                </label>
-              </div>
-              </div>
-              <div className="settings-section">
-              <h3>{t("shortcutsSettings")}</h3>
-              <p>{t("shortcutsDesc")}</p>
-              <button
-                onClick={() => {
-                  if (extension)
-                    void chrome.tabs.create({
-                      url: "chrome://extensions/shortcuts",
-                    });
-                }}
-              >
-                {t("configureShortcuts")}
-              </button>
               </div>
             </div>
           )}

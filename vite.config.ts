@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
+import { cpSync, readFileSync } from "node:fs";
 import { defineConfig, normalizePath, type HmrContext } from "vite";
 import react from "@vitejs/plugin-react";
 import { crx, defineManifest } from "@crxjs/vite-plugin";
@@ -15,6 +15,15 @@ export default defineConfig(({ command, mode }) => {
   ) as typeof import("./apps/extension/manifest.json");
   const extensionDev = command === "serve" && mode === "extension";
   const extensionBuild = command === "build" || extensionDev;
+  const outDir = fileURLToPath(
+    new URL(
+      extensionDev ? "./dist/extension-dev" : "./dist/extension",
+      import.meta.url,
+    ),
+  );
+  const publicDir = fileURLToPath(
+    new URL("./apps/extension/public", import.meta.url),
+  );
   return {
     root,
     base: "./",
@@ -22,6 +31,16 @@ export default defineConfig(({ command, mode }) => {
       react(),
       ...(extensionDev
         ? [
+            {
+              // Chrome 以 unpacked 方式从磁盘加载 dist/extension-dev，manifest 里的
+              // __MSG_*__ 占位符要求 _locales 必须真实存在于该目录。Vite 的 publicDir
+              // 在 serve 模式下只在内存中提供文件，不会写入磁盘，这里在 buildStart
+              // （服务启动与每次重启）时把 public/ 复制过去。
+              name: "workspace:copy-public-dev",
+              buildStart() {
+                cpSync(publicDir, outDir, { recursive: true });
+              },
+            },
             {
               name: "workspace:manifest-reload",
               handleHotUpdate(context: HmrContext) {
@@ -67,12 +86,7 @@ export default defineConfig(({ command, mode }) => {
       hmr: { host: extensionDev ? "localhost" : "127.0.0.1" },
     },
     build: {
-      outDir: fileURLToPath(
-        new URL(
-          extensionDev ? "./dist/extension-dev" : "./dist/extension",
-          import.meta.url,
-        ),
-      ),
+      outDir,
       emptyOutDir: true,
       target: "chrome116",
     },

@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "workspaces": [
+    {
+      "id": "ws-dev",
+      "name": "🚀 核心项目开发",
+      "color": "blue",
+      "createdAt": "2026-11-01T08:00:00.000Z",
+      "pageOrder": [
+        "shortcut:sc-gh",
+        "shortcut:sc-linear",
+        "shortcut:sc-figma",
+        "shortcut:sc-gpt",
+        "shortcut:sc-vite"
+      ]
+    },
+    {
+      "id": "ws-design",
+      "name": "🎨 界面设计规范",
+      "color": "purple",
+      "createdAt": "2026-11-02T08:00:00.000Z",
+      "pageOrder": [
+        "shortcut:sc-notion",
+        "shortcut:sc-bili",
+        "shortcut:sc-dribbble"
+      ]
+    },
+    {
+      "id": "ws-docs",
+      "name": "📚 技术调研与规范",
+      "color": "green",
+      "createdAt": "2026-11-03T08:00:00.000Z"
+    },
+    {
+      "id": "ws-daily",
+      "name": "☕ 综合与日常阅读",
+      "color": "orange",
+      "createdAt": "2026-11-04T08:00:00.000Z"
+    }
+  ],
+  "shortcuts": [
+    {
+      "id": "sc-gh",
+      "workspaceId": "ws-dev",
+      "name": "GitHub - tabspace 官方仓库",
+      "url": "https://github.com/org/tabspace"
+    },
+    {
+      "id": "sc-linear",
+      "workspaceId": "ws-dev",
+      "name": "Linear - Sprint 12 敏捷看板",
+      "url": "https://linear.app/workspace/sprint-12"
+    },
+    {
+      "id": "sc-figma",
+      "workspaceId": "ws-dev",
+      "name": "Figma - UI 设计规范组件库",
+      "url": "https://www.figma.com/file/tabspace-ui"
+    },
+    {
+      "id": "sc-gpt",
+      "workspaceId": "ws-dev",
+      "name": "ChatGPT - 架构与开发助手",
+      "url": "https://chatgpt.com"
+    },
+    {
+      "id": "sc-vite",
+      "workspaceId": "ws-dev",
+      "name": "Vite 6 - 官方文档与配置",
+      "url": "https://vite.dev"
+    },
+    {
+      "id": "sc-notion",
+      "workspaceId": "ws-design",
+      "name": "Notion - 产品交互设计规范",
+      "url": "https://www.notion.so/workspace-design"
+    },
+    {
+      "id": "sc-bili",
+      "workspaceId": "ws-design",
+      "name": "Bilibili - 优质设计动效教程",
+      "url": "https://www.bilibili.com"
+    },
+    {
+      "id": "sc-dribbble",
+      "workspaceId": "ws-design",
+      "name": "Dribbble - 现代暗色 UI 灵感",
+      "url": "https://dribbble.com"
+    },
+    {
+      "id": "sc-w3c",
+      "workspaceId": "ws-docs",
+      "name": "W3C WebExtensions 标准规范",
+      "url": "https://developer.mozilla.org/zh-CN/docs/Mozilla/Add-ons/WebExtensions"
+    },
+    {
+      "id": "sc-cws",
+      "workspaceId": "ws-docs",
+      "name": "Chrome Web Store 开发者计划政策",
+      "url": "https://developer.chrome.com/docs/webstore/program-policies/"
+    },
+    {
+      "id": "sc-vercel",
+      "workspaceId": "ws-docs",
+      "name": "Vercel - 全球边缘部署指南",
+      "url": "https://vercel.com/docs"
+    },
+    {
+      "id": "sc-youtube",
+      "workspaceId": "ws-daily",
+      "name": "YouTube - 技术演讲与播客",
+      "url": "https://www.youtube.com"
+    },
+    {
+      "id": "sc-x",
+      "workspaceId": "ws-daily",
+      "name": "X / Twitter - 开发者前沿资讯",
+      "url": "https://x.com"
+    }
+  ],
+  "apps": [
+    {
+      "appId": "app-vite",
+      "workspaceId": "ws-dev"
+    },
+    {
+      "appId": "app-api",
+      "workspaceId": "ws-dev"
+    }
+  ],
+  "settings": {
+    "autoGroup": true,
+    "language": "zh"
+  }
+}

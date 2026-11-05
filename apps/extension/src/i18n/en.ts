@@ -64,7 +64,7 @@ export const en: Record<TranslationKey, string> = {
   unhideOnly: "Move to top bar only",
   unhideOnlyTitle: "Move back to top bar without opening tabs",
   restoreAndOpenTitle: "Restore and open tab group",
-  atLeastOneVisibleWorkspace: "At least one visible workspace is required",
+  atLeastOneVisibleWorkspace: "At least one visible workspace required",
   workspaceNotOpen: "Not open",
   moveUp: "Move up",
   moveForward: "Move forward",
@@ -89,7 +89,7 @@ export const en: Record<TranslationKey, string> = {
 
   // Local Apps
   localApps: "Local Apps",
-  appManagement: "App management",
+  appManagement: "Local Apps",
   addLocalApp: "Add local app",
   noLocalApps: "No local apps yet. Click top right to add.",
   appNotRegistered: "App not registered",
@@ -131,10 +131,12 @@ export const en: Record<TranslationKey, string> = {
   // Settings & Backup
   settings: "Settings",
   privacy: "Privacy",
-  privacyDesc: "TabSpace processes tab and history data locally and does not upload it to the developer's servers.",
+  privacyDesc:
+    "TabSpace – Browser Workspaces processes tab and history data locally and does not upload it to the developer's servers.",
   viewPrivacyPolicy: "View privacy policy",
   privacyNoticeTitle: "About your data",
-  privacyNoticeIntro: "TabSpace reads tab titles, URLs, and icons to save, switch, and restore workspaces.",
+  privacyNoticeIntro:
+    "TabSpace – Browser Workspaces reads tab titles, URLs, and icons to save, switch, and restore workspaces.",
   privacyNoticeHistory: "Browser history in the current Chrome profile is queried only on this device when you search; results are never uploaded.",
   privacyNoticeStorage: "Workspaces, pinned pages, and settings are stored in your browser on this device and are not sent to the developer's servers.",
   privacyNoticeNative: "Local app features require a separate Windows helper; everything else works without it.",
@@ -146,11 +148,11 @@ export const en: Record<TranslationKey, string> = {
   languageZh: "简体中文",
   languageEn: "English",
   workspaceSettings: "Workspaces",
-  autoGroup: "Automatically add new tabs to current workspace",
-  backupSettings: "Configuration Backup",
+  autoGroup: "Auto-add new tabs to current workspace",
+  backupSettings: "Backup",
   backupDesc: "Export or import workspaces and pinned pages.",
-  exportConfig: "Export Configuration",
-  importConfig: "Import Configuration",
+  exportConfig: "Export",
+  importConfig: "Import",
   fileTooLarge: "File is too large",
   importConfirm: "Replace workspace configuration? Existing tabs will be kept.",
   shortcutsSettings: "Shortcuts",

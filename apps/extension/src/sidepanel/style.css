@@ -519,6 +519,30 @@ svg {
 .yellow { background: var(--ws-yellow-dot); }
 .grey { background: var(--ws-grey-dot); }
 
+.dot.is-inactive {
+  background: transparent !important;
+  box-sizing: border-box;
+  border-width: 1.5px;
+  border-style: solid;
+}
+.dot.is-inactive.blue   { border-color: var(--ws-blue-dot); }
+.dot.is-inactive.green  { border-color: var(--ws-green-dot); }
+.dot.is-inactive.orange { border-color: var(--ws-orange-dot); }
+.dot.is-inactive.purple { border-color: var(--ws-purple-dot); }
+.dot.is-inactive.pink   { border-color: var(--ws-pink-dot); }
+.dot.is-inactive.cyan   { border-color: var(--ws-cyan-dot); }
+.dot.is-inactive.red    { border-color: var(--ws-red-dot); }
+.dot.is-inactive.yellow { border-color: var(--ws-yellow-dot); }
+.dot.is-inactive.grey   { border-color: var(--ws-grey-dot); }
+
+/* Switcher button dimming for unopened workspaces */
+.workspace-switcher button[data-has-tabs="false"]:not([aria-pressed="true"]) {
+  opacity: 0.65;
+}
+.workspace-switcher button[data-has-tabs="false"]:not([aria-pressed="true"]):hover {
+  opacity: 1;
+}
+
 /* ==========================================================================
    Main Content Area
    ========================================================================== */
@@ -860,6 +884,22 @@ main {
   background: transparent;
   color: var(--text-main);
   font-weight: 700;
+}
+
+/* Inactive / Closed Workspace Group in List View */
+.grouped-view .workspace-group.is-inactive:not(.is-current) .group-heading {
+  opacity: 0.72;
+}
+.grouped-view .workspace-group.is-inactive:not(.is-current) .group-heading:hover {
+  opacity: 1;
+}
+.grouped-view .workspace-group.is-inactive:not(.is-current) .workspace-tag {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+  font-weight: 500;
+}
+.grouped-view .workspace-tag .dot {
+  margin-right: 2px;
 }
 
 /* Vertical Accent Guide Rail */

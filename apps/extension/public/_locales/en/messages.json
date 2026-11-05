@@ -3,7 +3,7 @@
     "message": "Organize tabs into persistent workspaces, restore closed groups, and link local dev apps. Data stays on your device."
   },
   "actionTitle": {
-    "message": "Open TabSpace side panel"
+    "message": "Open TabSpace – Browser Workspaces"
   },
   "commandNextWorkspace": {
     "message": "Next workspace"

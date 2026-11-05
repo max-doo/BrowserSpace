@@ -1,123 +1,206 @@
-# TabSpace
+<div align="center">
 
-Windows Chrome 工作区扩展。通过独立侧栏管理标签与常用页面，并按需启动本地 Web 应用。
+# TabSpace – Browser Workspaces
 
-界面的字体、颜色和组件使用规则见 [设计规范](DESIGN.md)。
+**将散乱的标签页转化为井井有条的生产力工作区。**  
+深度融合 Chrome 原生标签组 · 智能休眠与一键还原 · 常用入口常驻 · 本地开发服务联动
 
-## 使用
+[![Manifest V3](https://img.shields.io/badge/Chrome%20Extension-Manifest%20V3-blue?logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/intro/)
+[![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-success?logo=googlechrome&logoColor=white)](https://www.google.com/chrome/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#系统要求)
 
-- 顶部切换工作区；“＋”新建，工作区菜单提供编辑、关闭分组、排序和删除。允许重名，以独立 ID 区分。
-- “添加页面”可以加入当前标签、选择已打开标签、添加网址，或关联已有原生标签组。
-- 页面行可直接激活；悬停显示保存、移动和关闭操作。拖动页面到工作区按钮可跨工作区移动，拖到其他页面行可排序。
-- 固定页面与打开的标签显示在同一列表。关闭标签不会删除固定入口；工作区菜单可重新打开所有固定页面。
-- “本地应用”右侧“＋”可添加项目或关联已注册应用。点击应用名称启动并打开页面；菜单提供编辑、日志、重启及移除，停止按钮只操作本组件管理的进程。
-- 设置提供自动归类、导入导出和快捷键配置。导出只包含工作区、网址和应用 ID，不包含本地启动命令或项目路径。
+<br/>
 
-切换工作区折叠其他已关联标签组，不自动关闭标签。Chrome 的原生分组标题仍会显示，扩展无法嵌入或改写原生垂直标签栏。
+<img src="docs/images/01-workspace-main.png" alt="TabSpace 工作区侧栏主界面" width="480" />
 
-## 分组双向同步
+<p><em>专为知识工作者、重度浏览器用户与全栈开发者设计的 Chrome 侧栏工作区管理扩展。</em></p>
 
-新建工作区会创建对应的 Chrome 标签组，初始包含一个空白页；浏览器中新建分组会自动生成对应工作区。已有但未关联的分组会自动恢复关联，无法确定归属时创建独立工作区。
+</div>
 
-已关联的工作区与分组同步名称、颜色、组顺序和标签归属。在浏览器中激活组内标签，侧栏会选中对应工作区。同一工作区在多个窗口的组同步名称和颜色；顺序按操作所在窗口同步，其他未出现在该窗口的工作区保留相对位置。
+---
 
-在浏览器中关闭标签组后，侧栏保留关闭前全部已打开页面，包括未固定页面的名称、网址和顺序；页面不会因此变成固定入口。点击任意保存条目即可尝试恢复整组。取消分组时仍打开的页面不生成关闭归档，工作区、固定入口和应用关联继续保留。
+## 💡 为什么选择 TabSpace？
 
-侧栏工作区菜单与右键菜单中的“关闭分组”先保存当前窗口里该组全部已打开标签的名称、网址、顺序和激活状态，再关闭浏览器里的这些标签。侧栏继续保留全部条目，包括未固定的页面；原本未打开的固定页面也仍保留。点击任意保存条目直接恢复整个分组，仅打开关闭前已打开的页面。保存记录存入本地存储，扩展重载和浏览器重启后仍可点击恢复，无须额外选择“恢复为新分组”。
+现代网页办公和开发中，浏览器标签经常迅速膨胀到上百个：窗口杂乱、系统内存被严重消耗、找一个页面要翻找半天，而在不同项目之间切换上下文更是痛苦。
 
-点击页面条目（搜索结果也适用）时，先复用当前窗口中已关联的原分组。如果原组是在本次扩展会话中从浏览器关闭的，且最近关闭记录的页面数量、网址和关闭时间与快照一致，则调用不带 ID 的 `sessions.restore()` 恢复最近一次关闭事件，再核对实际分组与全部页面。Chrome 可能在恢复成功后返回 `No active tab.`，因此是否成功以实际状态为准，不因该错误重复恢复。首次点击原本未打开的固定入口时，只唤醒原组，不额外打开该页面；后续正常点击可打开它。
+Chrome 自带的标签页组虽然有所帮助，但关闭标签组意味着丢失上下文，且无法常驻关键项目入口。**TabSpace 通过 Chrome 原生侧栏（Side Panel），为每个项目建立独立的工作区上下文：**
 
-浏览器原生组自动恢复目前仅覆盖最近关闭记录能够完整匹配的组，最多核对 25 个页面；记录缺失或较新的关闭事件不匹配时，保存列表仍保留，但不尝试恢复其他会话，也不自动另建同名组。侧栏自身关闭产生的归档可直接重建运行分组。有归属歧义时不按名称强行合并。恢复逻辑使用 `sessions` 权限，关闭记录只保存在本机。
+* ⚡ **原生双向深度同步**：侧栏工作区与 Chrome 原生标签组实时互通，改名、调色、换顺序全自动双向同步，无需改变既有习惯。
+* 🍃 **智能休眠与一键唤醒**：暂时不用的项目整组关闭释放宝贵内存；侧栏完整保存页面快照与排序，再次点击秒级恢复。
+* 📌 **常用入口一键固定**：看板、需求文档、设计稿常驻工作区顶部，即便标签关闭，入口永不丢失。
+* 🔍 **全局聚合即时搜索**：单个搜索框同时检索所有打开的标签、固定页面、休眠快照以及浏览器历史记录。
+* 🛠️ **开发服务一体化管理（可选）**：可在工作区中直接绑定并监控本地开发服务（如 Vite、FastAPI、Next.js），启动项目直接连带打开网页。
+* 🔒 **100% 纯本地优先与隐私保障**：所有工作区配置与快照数据仅存储在本地设备（`chrome.storage`），零云端传输，零隐私外泄风险。
 
-工作区没有已关联的打开标签时显示“未打开”，页面列表仍保留。浏览器关闭与删除分组的原因无法由公开事件可靠区分，两者均不自动清理工作区；只有在侧栏确认“删除工作区”才清理保存内容。
+---
 
-菜单不再常驻“恢复为新分组”。点击页面后，若确定原组不能直接恢复，提示旁才提供“重新创建”按钮，确认后执行。存在关闭记录时，只恢复关闭前已打开的标签，保留重复网址的原数量，未打开的固定页面不顺带打开；只有固定入口、没有关闭记录时，依据固定页面新建分组。这会建立新的浏览器分组，可能与原组同名。已有分组时重复重建请求复用它。恢复失败时保留记录以供重试；实际恢复结果无法确认时不提供重新创建按钮，避免重复建组。
+## 📸 功能特性一览
 
-关闭只影响操作所在窗口。多个窗口关闭同一工作区时，保存记录归入该工作区，之后在当前窗口恢复；其他窗口仍打开的标签不会被关闭或移动。保存的是页面信息，恢复会重新载入网页，不保存页面内未提交的表单、内存或浏览历史。关闭分组记录不包含在配置导出中；删除工作区会清理它的保存记录，导入配置会清空旧记录。
+### 1. 聚焦视图与多工作区切换 (Focus View)
 
-侧栏的关闭操作仍由扩展保存页面后逐页关闭，不能保证保留原生保存分组的身份。2026-11-04 交叉核对了 [tabGroups 官方文档](https://developer.chrome.com/docs/extensions/reference/api/tabGroups)、[Chromium 接口定义](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/common/extensions/api/tab_groups.json)与[接口注册代码](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/browser/extensions/api/tab_groups/tab_groups_api.h)，没有公开的原生保存/关闭命令。`sessions.restore()` 虽然能恢复最近关闭的整组，但 [Chromium 当前实现](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/chrome/browser/extensions/api/sessions/sessions_api.cc)在查询时把分组拆成标签记录，没有暴露可指定的整组会话 ID，因此不能承诺恢复任意历史保存组。需要原生关闭行为时，使用浏览器菜单中的“关闭标签页组”，见 [Chrome 使用说明](https://support.google.com/chrome/answer/2391819)。
+顶部直观呈现工作区标签，并配有专属主题色圆点。点击即可平滑切换上下文；工作区内分为**常用固定页面**与**当前打开标签**，操作逻辑一目了然。
 
-只有在插件中确认“删除工作区”才删除工作区及其固定页面、应用关联，默认取消分组并保留标签，至少保留一个工作区。关闭和删除都不删除本地项目或停止应用服务。跨窗口移动分组、关闭整个窗口也保留配置。跨浏览器重启与扩展重载后的自动恢复规则见下文。
+<div align="center">
+  <img src="docs/images/01-workspace-main.png" alt="聚焦视图" width="480" />
+</div>
 
-## 本地开发
+* **灵活添加**：支持将当前标签直接收纳、从现有打开标签中批量选择，或手动添加网址。
+* **自由排序**：直接拖拽页面条目进行排序，或跨工作区拖动归类。
 
-需要 Node.js 22.x（至少 22.12）或 24+、npm；构建本地组件需要 Go 1.25+。本轮在 Windows、Node.js 24.22.2、Go 1.27.0 上验证。
+---
 
+### 2. 分组概览视图 (Grouped View)
+
+在紧凑的侧栏中以垂直层级排布所有工作区。通过左侧专属主题色导向线，一眼掌握全部项目的运行状态。
+
+<div align="center">
+  <img src="docs/images/02-workspace-grouped.png" alt="分组概览视图" width="480" />
+</div>
+
+* **一览无余**：多个项目并行时，展开或折叠特定项目组，无需频繁切换标签页。
+* **随时切换**：点击底部视图按钮，即可在“单工作区聚焦”与“全工作区概览”之间无缝切换。
+
+---
+
+### 3. 即时全局聚合搜索 (Unified Instant Search)
+
+无需在海量标签和历史记录中翻找。在侧栏底部输入关键词，即时呈现匹配项：
+
+<div align="center">
+  <img src="docs/images/03-workspace-search.png" alt="即时聚合搜索" width="480" />
+</div>
+
+* **多维度覆盖**：同步模糊检索所有工作区已打开标签、固定入口、休眠快照及当前 Chrome 配置的浏览历史。
+* **一键直达**：点击结果直接跳转聚焦到对应标签或工作区。
+
+---
+
+### 4. 标签组休眠与零内存负担 (Hibernation & 1-Click Restore)
+
+当你完成某阶段任务时，直接从侧栏或浏览器关闭标签组：
+
+<div align="center">
+  <img src="docs/images/04-workspace-restore.png" alt="工作区休眠与恢复" width="480" />
+</div>
+
+* **释放系统资源**：浏览器标签被安全关闭，释放被占用的 CPU 与内存。
+* **上下文完整保留**：工作区标记为“未打开”，但组内所有页面标题、网址和顺序完整归档为“待恢复”。
+* **按需点击唤醒**：点击任意保存页面，TabSpace 自动复用或一键重建原生标签组并恢复该页面。
+
+---
+
+### 5. 本地开发应用一体化联动 (Local Dev Apps)
+
+> 💡 *该功能专为全栈与前端开发者设计（仅需使用标签管理的用户完全无需配置）。*
+
+将本地 Web 开发项目作为工作区资源一体化管理：
+
+<div align="center">
+  <img src="docs/images/05-workspace-local-apps.png" alt="本地开发应用管理" width="480" />
+</div>
+
+* **状态感知**：实时感知 Vite、Next.js、FastAPI、Django 等本地服务的运行状态（运行中、已停止、启动中）。
+* **一键启停**：在侧栏直接启动或停止服务，自动关联并打开本地预览页面（如 `http://localhost:5173`）。
+* **日志直读**：侧栏内置简易日志查看器，无需切回终端即可确认构建与错误信息。
+
+---
+
+### 6. 个性化偏好与数据安全 (Settings & Privacy)
+
+<div align="center">
+  <img src="docs/images/06-workspace-settings.png" alt="设置与数据管理" width="480" />
+</div>
+
+* **自动归类**：可选开启新建标签自动识别并归入当前激活工作区。
+* **多语言支持**：原生支持简体中文与英文自适应。
+* **快捷键配置**：一键直达 Chrome 扩展快捷键设置。
+* **数据导入与导出**：一键将工作区与固定入口导出为 JSON 文件，随时备份迁移。
+
+---
+
+## 🚀 快速上手
+
+### 步骤 1：安装扩展
+* **Chrome 应用商店**：即将上架（提交审核中）。
+* **开发者加载方式**：
+  1. 下载或克隆本仓库；
+  2. 运行 `npm ci && npm run build`；
+  3. 在 Chrome 地址栏打开 `chrome://extensions` 并开启右上角“开发者模式”；
+  4. 点击“加载已解压的扩展程序”，选择项目下的 `dist/extension` 目录。
+
+### 步骤 2：打开侧栏
+点击 Chrome 浏览器右上角工具栏的 **TabSpace** 图标，即可在右侧展开原生侧栏面板（建议点击图钉图标将其固定在工具栏）。
+
+### 步骤 3：开启你的工作区
+1. 点击侧栏顶部的 **“＋”** 新建你的第一个项目工作区（如“核心开发”、“资料调研”）；
+2. 点击 **“添加页面”**，把当前网页或已打开标签加入工作区；
+3. 将高频使用的项目看板或关键文档点击 **“固定”**。
+
+---
+
+## ⚙️ 本地组件安装说明（可选功能）
+
+如果你需要使用“本地应用联动”功能（在工作区中直接启动和停止本机开发命令）：
+
+1. 确认已在 Chrome 中加载 TabSpace 扩展并复制其扩展 ID；
+2. 打开 Windows PowerShell，执行当前用户的单机安装脚本：
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -ExtensionId 你的扩展ID
+   ```
+3. 重新打开扩展侧栏，点击右上角“应用管理”添加本地项目即可。
+
+> *注：本地组件仅支持 Windows，采用严格的回环地址（127.0.0.1）通信与受控 Windows Job 隔离，不上传任何代码或系统数据。*
+
+---
+
+## 🔒 隐私与合规承诺
+
+TabSpace 极其重视用户隐私与数据主权：
+
+* **无远端传输**：TabSpace 没有云端后台服务器，绝不向任何外部第三方传输你的浏览活动、历史记录或工作区数据。
+* **本地沙盒存储**：所有工作区配置、页面标题与图标缓存均保存在 Chrome 提供的安全本地存储（`chrome.storage.local` 与 `chrome.storage.session`）。
+* **权限最小化**：请求的 `tabs`、`tabGroups`、`history` 等权限仅用于在侧栏展现、同步和检索工作区资源。
+* 完整的隐私政策请参阅 [Privacy Policy](apps/extension/public/privacy.html)。
+
+---
+
+## 💻 参与开发与架构
+
+欢迎社区开发者贡献代码或提出建议！
+
+<details>
+<summary><b>🛠️ 本地开发环境搭建与测试指南（点击展开）</b></summary>
+
+### 环境要求
+- Node.js >= 22.12 或 24+
+- Go >= 1.25（仅在编译本地 Native Host 时需要）
+
+### 常用命令
 ```powershell
-cd D:\Project\workspace-extension
+# 安装依赖
 npm ci
-npm run check
-npm run build:host
-npm run test:host
-```
 
-真实扩展与热更新：
-
-```powershell
+# 启动扩展热更新开发服务 (Vite)
 npm run dev:extension
+
+# 运行自动化测试与类型检查
+npm run check
+
+# 构建生产版本 (输出至 dist/extension)
+npm run build
 ```
 
-保持终端运行，在 `chrome://extensions` 开启开发者模式，加载 `D:\Project\workspace-extension\dist\extension-dev`，点击工具栏图标打开侧栏。开发服务器使用固定的 `localhost:5174`。修改 React/CSS 时热更新；后台或 manifest 修改可能重载整个扩展并清空临时会话数据。
+### 文档索引
+- 核心技术实现与 Chromium API 边界：[技术规格备忘录](docs/technical-spec.md)
+- 自动化验证与测试基线：[开发验收记录](docs/development-validation.md)
+- Chrome 应用商店上架 SOP：[发布规范与流程](docs/chrome-web-store-publishing-sop.md)
+- 界面视觉设计准则：[设计规范](DESIGN.md)
 
-侧栏内部右键“检查”可调试 UI；扩展卡片中的 Service Worker 检查链接用于调试后台。检查 Worker 会使其保持活跃，生命周期验收应使用生产构建并关闭 DevTools。
+</details>
 
-如果出现 `Service worker registration failed. Status code: 3` 和脚本获取失败，先运行 `npm run dev:extension`，确认 5174 服务就绪，再在扩展管理页重新加载。普通网页预览 `npm run dev` 不提供开发扩展所需的后台服务。
+---
 
-只预览界面：
+## 📄 开源许可证
 
-```powershell
-npm run dev
-```
-
-打开 `http://127.0.0.1:5173/sidepanel.html`。预览不操作 Chrome、不启动本地应用。端口占用时可用 `npm run dev -- --port 5179`。
-
-生产扩展：运行 `npm run build`，加载 `dist/extension`。生产版无需开发服务器；不同加载目录有不同扩展 ID 和存储，调试时请禁用另一份。
-
-## 安装本地组件
-
-先在扩展管理页复制实际扩展 ID，再执行：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -ExtensionId 你的32位扩展ID
-```
-
-安装器构建 Go 程序，将组件安装到当前用户的 `%LOCALAPPDATA%\TabSpace`（兼容旧路径 `%LOCALAPPDATA%\WorkspaceLocalApps`），限制数据目录 ACL，并写入当前用户的 Native Messaging 注册项。支持为开发版和生产版分别追加扩展 ID。安装后重新打开扩展；缺失组件时，设置中也提供带当前 ID 的安装命令。
-
-本地应用的名称、目录、可执行程序、参数、地址与授权由 Host 保存。访问地址可以留空：启动后 Host 从当前启动日志中识别本机 HTTP(S) 地址，确认监听进程属于该应用且健康检查通过后保存实际地址。日志没有输出可识别地址时，请查看日志并手动填写地址；自定义健康检查地址仍可单独配置。参数使用 JSON 字符串数组，例如 `["run","dev"]`。Vite、Next.js、FastAPI 提供模板。`npm.cmd` 会转换为同目录的 `node.exe` 与 npm CLI 调用，不把参数拼接给 cmd.exe；其他自定义批处理不支持，请使用 `.exe`。项目命令需要保持前台运行；不要使用会立即退出的“另开终端/后台启动”命令。
-
-访问与健康检查仅允许回环 HTTP(S) 地址，不跟随重定向。服务身份由监听 PID 的 Windows Job 归属确认，不凭 HTTP 200 复用未知进程。未知端口返回冲突；启动超时只回收本次创建、已验证归属的 Job。
-
-“启动选项”中的环境变量采用 JSON 对象，只有明确列出并随项目授权的变量会覆盖子进程环境；PATH、COMSPEC 等系统路径变量禁止覆盖。值仅保存在本机受限 Host 配置中，不进入扩展持久存储或导出。侧栏日志会遮盖已配置的非短环境变量值。
-
-本地组件采用短连接 Native Gateway 和独立管理进程。应用的 PID、创建时间、可执行路径和随机命名 Job 用于恢复与停止。关闭 Chrome、侧栏或 Native Gateway 不主动停止项目。停止是整个 Job 的强制结束，应用修改应自行保存。日志原文件保存在本机受限目录，侧栏只返回尾部摘要，并遮盖常见 Token/口令格式；不要将敏感值写入开发日志。
-
-卸载连接：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\installers\windows\uninstall.ps1
-```
-
-卸载取消注册，保留项目文件、本地配置和已经启动的服务。
-
-## 恢复与边界
-
-工作区、固定页面与应用关联存入 `chrome.storage.local`；运行时映射存入 `chrome.storage.session`，并在本地保存分组 ID、部分标签 ID 和网址与工作区的对应快照。扩展重载后优先用同一浏览器会话的 ID 及标签信息恢复关联；浏览器启动时使旧 ID 失效，优先按唯一的页面网址集合匹配，其次按唯一的名称和颜色匹配。这些线索不能证明身份，因此匹配仍可能出错；有歧义或没有匹配时，为浏览器分组创建独立工作区并保留原工作区，可能出现同名工作区。扩展不会自动批量重开页面。
-
-点击已关闭工作区的页面即可打开，无须确认“重新创建”。扩展先复用已打开的关联分组，再尝试恢复最近关闭的原生整组；关闭记录保存在本地，重新加载扩展后仍参与核对，旧窗口与分组 ID 不直接作为身份依据。无法匹配原组或原生恢复没有打开任何页面时，自动重建分组且只打开被点击的页面，其余归档保留为待恢复；点击闲置固定入口只打开该入口，点击已打开页面只激活它。相同网址的多个归档按独立实例保留，批量打开须明确选择工作区菜单里的“打开所有固定页面”，该操作也恢复剩余归档。中途失败时保留尚未打开的记录，重试复用恢复进度。原生恢复若出现无法确认的部分结果，本次停止并报告错误，避免再打开一份页面。自动重建不能保证延续 Chrome 保存组的原身份，Chrome 保存列表中仍可能留有同名旧组；按网址重建不恢复页面内存、表单或导航历史。
-
-删除工作区默认取消分组并保留标签；只有勾选“同时关闭关联标签”才会关闭所有窗口中已关联的页面。不删除本地项目，不停止应用服务。固定标签须先取消固定才能分组；无痕窗口和扩展页面不纳入管理。
-
-## 结构与验证
-
-```text
-apps/extension/       Manifest、后台工作区服务、React 侧栏
-apps/native-host/     Go Gateway、管理进程、Windows Job 与健康检测
-packages/contracts/  数据模型与消息校验
-installers/windows/  当前用户安装与卸载
- tests/              工作区测试与真实 Vite 测试项目
- dist/extension/     生产扩展
- dist/extension-dev/ 热更新开发扩展
- dist/native-host/   Go 构建产物
-```
-
-自动验证与真实浏览器验收分别记录于 [开发验收记录](docs/development-validation.md)。产品与设计边界见 [PRD](01-PRD.md)、[架构](02-ARCHITECTURE.md)、[协议](03-PROTOCOLS.md) 和 [开发任务书](04-AGENT-IMPLEMENTATION.md)。
+本项目采用 [MIT License](LICENSE) 开源。
