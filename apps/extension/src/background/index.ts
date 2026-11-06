@@ -117,6 +117,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
         "WORKSPACE_REMOVE",
         "WORKSPACE_REORDER",
         "GROUP_IMPORT",
+        "BOOKMARK_WORKSPACES_RESTORE",
         "IMPORT",
         "SETTINGS",
       ].includes(action.type)
@@ -138,6 +139,19 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
   );
   return true;
 });
+
+// Bookmark events are serialized with sidebar actions, including events caused by this extension.
+let importingBookmarks = false;
+const syncBookmarks = () => {
+  if (importingBookmarks) return;
+  void enqueue(() => service.reconcileBookmarks()).then(changed).catch(console.error);
+};
+chrome.bookmarks.onCreated.addListener(syncBookmarks);
+chrome.bookmarks.onChanged.addListener(syncBookmarks);
+chrome.bookmarks.onMoved.addListener(syncBookmarks);
+chrome.bookmarks.onRemoved.addListener(syncBookmarks);
+chrome.bookmarks.onImportBegan.addListener(() => { importingBookmarks = true; });
+chrome.bookmarks.onImportEnded.addListener(() => { importingBookmarks = false; syncBookmarks(); });
 
 // 顶层注册；Worker 重启后重新查询 Chrome 和 session，不依赖常驻缓存。
 const listen = () => changed();

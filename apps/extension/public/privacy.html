@@ -67,7 +67,7 @@
       <h2>2. 我们处理哪些数据</h2>
       <ul>
         <li>标签页的网址、标题和图标；</li>
-        <li>你创建的工作区名称、颜色、固定页面和应用关联；</li>
+        <li>你创建的工作区名称、颜色、收藏页面和应用关联；</li>
         <li>你在搜索框中输入的内容，以及为显示搜索结果而查询的当前 Chrome 配置中的浏览历史；</li>
         <li>本地应用的名称、运行状态、日志摘要和预览地址；</li>
         <li>扩展设置和界面语言。</li>
@@ -78,7 +78,7 @@
 
       <h2>3. 数据如何存储</h2>
       <ul>
-        <li>工作区、固定页面、应用关联和设置保存在浏览器的 <code>chrome.storage.local</code>。</li>
+        <li>工作区、收藏页面、应用关联和设置保存在浏览器的 <code>chrome.storage.local</code>。收藏页面还会写入浏览器书签，并在对应工作区文件夹中与书签联动。</li>
         <li>运行时标签映射保存在 <code>chrome.storage.session</code>，浏览器重启后清除。</li>
         <li>上述数据保存在你的本机，不上传到开发者服务器。</li>
         <li>
@@ -114,7 +114,7 @@
 
       <h2>7. 数据保留与删除</h2>
       <ul>
-        <li>你可以在扩展内删除工作区、固定页面和应用关联。</li>
+        <li>你可以在扩展内删除工作区、收藏页面和应用关联。</li>
         <li>卸载扩展会清除浏览器为该扩展保存的本地数据。</li>
         <li>本地组件保存的数据可通过卸载脚本或手动删除其数据目录清除。</li>
         <li>我们不在服务器上保留用户数据，因此不存在服务器端删除流程。</li>
@@ -169,7 +169,7 @@
         <h2>2. Data we process</h2>
         <ul>
           <li>Tab URLs, titles, and icons;</li>
-          <li>Workspace names, colors, pinned pages, and app links you create;</li>
+          <li>Workspace names, colors, favorite pages, and app links you create;</li>
           <li>Search queries you type and browser history in the current Chrome profile queried to show results;</li>
           <li>Local app names, status, log excerpts, and preview URLs;</li>
           <li>Extension settings and interface language.</li>
@@ -181,7 +181,7 @@
 
         <h2>3. How data is stored</h2>
         <ul>
-          <li>Workspaces, pinned pages, app links, and settings are stored in <code>chrome.storage.local</code>.</li>
+          <li>Workspaces, favorite pages, app links, and settings are stored in <code>chrome.storage.local</code>. Favorites are also saved to browser bookmarks and synchronized with their workspace folders.</li>
           <li>Runtime tab mappings are stored in <code>chrome.storage.session</code> and cleared when the browser restarts.</li>
           <li>This data stays on your device and is not uploaded to the developer's servers.</li>
           <li>
@@ -223,7 +223,7 @@
 
         <h2>7. Retention and deletion</h2>
         <ul>
-          <li>You can delete workspaces, pinned pages, and app links in the Extension.</li>
+          <li>You can delete workspaces, favorite pages, and app links in the Extension.</li>
           <li>Uninstalling the Extension clears the local data stored for it by the browser.</li>
           <li>Helper data can be removed with the uninstall script or by deleting its data directory.</li>
           <li>We do not retain user data on servers, so there is no server-side deletion process.</li>

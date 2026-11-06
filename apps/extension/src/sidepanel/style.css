@@ -1552,3 +1552,19 @@ dialog .check input { min-height: 18px; width: 18px; height: 18px; flex: 0 0 aut
   background: var(--surface-active);
   color: var(--accent);
 }
+
+/* Bookmark folder selection and import */
+.bookmark-tree { max-height: 280px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px; margin-top: 10px; }
+.bookmark-tree-row { display: flex; flex-direction: row; gap: 8px; align-items: center; min-height: 36px; }
+.bookmark-tree-row input, dialog .bookmark-check input { width: 16px; height: 16px; min-height: 16px; flex: 0 0 auto; }
+.bookmark-tree-row span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.bookmark-tree-row small { color: var(--muted); white-space: nowrap; }
+.bookmark-check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.bookmark-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.bookmark-actions span { margin-right: auto; color: var(--muted); }
+.bookmark-open-list { display: flex; flex-direction: column; max-height: 320px; overflow: auto; }
+.bookmark-open-list button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bookmark-folder-alert { display: flex; align-items: center; gap: 8px; color: var(--muted); margin: 6px 0; }
+
+.bookmark-expand, .bookmark-expand-spacer { flex: 0 0 20px; width: 20px; min-width: 20px; }
+.bookmark-expand { display: grid; place-items: center; padding: 2px; min-height: 24px; background: transparent; border: 0; color: var(--muted); }

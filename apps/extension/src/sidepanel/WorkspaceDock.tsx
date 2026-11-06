@@ -26,7 +26,7 @@ export function WorkspaceDock({ workspaceId, rows, view, apps, starting, iconRev
   iconRevisions: Record<string, number>;
   onAction: (action: Action) => void;
   onStart: (app: AppInfo) => void;
-  onAdd: () => void;
+  onAdd: (anchor: MenuAnchor) => void;
   onMenu: (item: DockMenuItem, anchor: MenuAnchor) => void;
 }) {
   const { t } = useI18n();
@@ -57,7 +57,7 @@ export function WorkspaceDock({ workspaceId, rows, view, apps, starting, iconRev
     const app = apps.find((item) => item.appId === row.appId);
     return app ? [{ kind: "app", app, tab: view.tabs.find((tab) => tab.appId === app.appId) }] : [];
   });
-  if (!items.length) return null;
+
   const firstApp = items.findIndex((item) => item.kind === "app");
   const separator = firstApp > 0 && items.slice(firstApp).every((item) => item.kind === "app") ? firstApp : -1;
   const afterMidpoint = (event: DragEvent<HTMLButtonElement>) => {
@@ -148,7 +148,7 @@ export function WorkspaceDock({ workspaceId, rows, view, apps, starting, iconRev
           </button>
         </Fragment>;
       })}
-      <button className="dock-add-btn" type="button" title={t("addPinnedPage")} aria-label={t("addPinnedPage")} onClick={onAdd}>
+      <button className="dock-add-btn" type="button" title={t("addPinnedPage")} aria-label={t("addPinnedPage")} onClick={(event) => { const { left, bottom } = event.currentTarget.getBoundingClientRect(); onAdd({ x: left, y: bottom, keyboardTrigger: event.currentTarget }); }}>
         <Icon name="plus" size={13} />
       </button>
     </div>

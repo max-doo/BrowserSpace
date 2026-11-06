@@ -32,6 +32,8 @@ import {
 import { I18nProvider, useI18n } from "../i18n/context";
 import { extension, send } from "../infra/client";
 import { AppEditor } from "./AppEditor";
+import { BookmarkDialog, BookmarkFolderWarning } from "./BookmarkDialog";
+import { BookmarkWorkspaceRestore } from "./BookmarkWorkspaceRestore";
 import { ContextMenu } from "./ContextMenu";
 import { Icon, type IconName, sameOrigin, TabIcon } from "./icons";
 import { SearchPanel } from "./SearchPanel";
@@ -256,6 +258,9 @@ function PrivacyGate({ onStart }: { onStart: () => void }) {
 type Editor =
   | { kind: "workspace"; id?: string }
   | { kind: "shortcut"; workspaceId: string; item?: Shortcut }
+  | { kind: "bookmarkImport"; workspaceId: string }
+  | { kind: "bookmarkWorkspaceRestore" }
+  | { kind: "openBookmarks"; workspaceId: string }
   | { kind: "app"; config?: AppConfig; workspaceId?: string }
   | { kind: "delete"; id: string }
   | { kind: "settings" }
@@ -263,6 +268,7 @@ type Editor =
 // 行菜单、Dock 菜单与工作区菜单共用同一个浮层菜单目标。
 type ContextMenuTarget =
   | { kind: "workspace"; id: string }
+  | { kind: "dockAdd"; workspaceId: string }
   | { kind: "dock"; item: DockMenuItem }
   | { kind: "app"; app: AppInfo; workspaceId?: string; tabId?: number };
 export default function App() {
@@ -547,6 +553,12 @@ export default function App() {
     } finally {
       setBusy(false);
     }
+  }
+  async function bookmarkAction(action: Action): Promise<View | undefined> {
+    setBusy(true); setError(""); setFormError("");
+    try { const next = await send<View>(action); setView(next); return next; }
+    catch (e) { const message = (e as Error).message; setError(message); setFormError(message); return undefined; }
+    finally { setBusy(false); }
   }
   async function appAction(app: AppInfo, method: "APP_START" | "APP_STOP", workspaceId?: string) {
     if (starting.includes(app.appId) || !view) return;
@@ -922,6 +934,7 @@ export default function App() {
           {workspaceMenu(workspace)}
         </div>
         }
+        <BookmarkFolderWarning workspaceId={workspace.id} busy={busy} onRestore={() => void act({ type: "BOOKMARK_FOLDER_RESTORE", workspaceId: workspace.id })} />
         <WorkspaceDock
           key={workspace.id}
           workspaceId={workspace.id}
@@ -932,7 +945,7 @@ export default function App() {
           iconRevisions={iconRevisions}
           onAction={act}
           onStart={(app) => void appAction(app, "APP_START", workspace.id)}
-          onAdd={() => setEditor({ kind: "shortcut", workspaceId: workspace.id })}
+          onAdd={(anchor) => showContextMenu({ kind: "dockAdd", workspaceId: workspace.id }, anchor)}
           onMenu={(item, anchor) => showContextMenu({ kind: "dock", item }, anchor)}
         />
         <section aria-label={t("tabsSection")} className="tabs">
@@ -1163,7 +1176,13 @@ export default function App() {
             })()
           : target.kind === "dock"
             ? dockMenuItems(target.item)
-            : appMenuItems(target.app, target.workspaceId, target.tabId);
+            : target.kind === "dockAdd"
+              ? <>
+                  <button type="button" onClick={() => setEditor({ kind: "openBookmarks", workspaceId: target.workspaceId })}>{t("bookmarkOpenTabs")}</button>
+                  <button type="button" onClick={() => setEditor({ kind: "shortcut", workspaceId: target.workspaceId })}>{t("bookmarkInputUrl")}</button>
+                  <button type="button" onClick={() => setEditor({ kind: "bookmarkImport", workspaceId: target.workspaceId })}>{t("bookmarkImport")}</button>
+                </>
+              : appMenuItems(target.app, target.workspaceId, target.tabId);
         return items && (
           <ContextMenu x={contextMenu.x} y={contextMenu.y} onClose={closeContextMenu} keyboardTrigger={contextMenu.keyboardTrigger}>
             {items}
@@ -1405,6 +1424,9 @@ export default function App() {
                 : t("newWorkspace")
               : editor.kind === "shortcut"
                 ? editor.item ? t("editPinnedPage") : t("addPinnedPage")
+                : editor.kind === "bookmarkWorkspaceRestore" ? t("restoreWorkspacesTitle")
+                : editor.kind === "bookmarkImport" ? t("bookmarkImport")
+                : editor.kind === "openBookmarks" ? t("bookmarkOpenTabs")
                 : editor.kind === "delete"
                     ? t("deleteWorkspace")
                     : editor.kind === "settings"
@@ -1417,6 +1439,17 @@ export default function App() {
           }
           close={close}
         >
+          {editor.kind === "bookmarkWorkspaceRestore" && <BookmarkWorkspaceRestore view={view} busy={busy} submit={bookmarkAction} close={close} />}
+          {editor.kind === "bookmarkImport" && <BookmarkDialog
+            workspace={view.config.workspaces.find((w) => w.id === editor.workspaceId)!}
+            existingUrls={view.config.shortcuts.filter((s) => s.workspaceId === editor.workspaceId).map((s) => s.url)}
+            busy={busy} submit={bookmarkAction} close={close} />}
+          {editor.kind === "openBookmarks" && <div className="bookmark-open-list">
+            {!view.tabs.some((tab) => /^https?:/i.test(tab.url)) && <p className="muted">{t("bookmarkNoOpenTabs")}</p>}
+            {view.tabs.filter((tab) => /^https?:/i.test(tab.url)).map((tab) =>
+              <button type="button" key={tab.id} disabled={busy || view.config.shortcuts.some((s) => s.workspaceId === editor.workspaceId && s.url === tab.url)}
+                title={tab.url} onClick={() => void act({ type: "SHORTCUT_SAVE", workspaceId: editor.workspaceId, name: tab.title, url: tab.url, ...(tab.workspaceId === editor.workspaceId ? { tabId: tab.id } : {}) }, true)}>{tab.title}</button>)}
+          </div>}
           {editor.kind === "workspace" && (
             <form
               onSubmit={(e) =>
@@ -1581,6 +1614,7 @@ export default function App() {
                 <p>{t("backupDesc")}</p>
                 <div className="settings-actions">
                   <button onClick={download}>{t("exportConfig")}</button>
+                  <button type="button" onClick={() => setEditor({ kind: "bookmarkWorkspaceRestore" })}>{t("restoreWorkspacesTitle")}</button>
                   <label className="file-button">
                     <span>{t("importConfig")}</span>
                     <input

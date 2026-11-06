@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Ellipsis, Eye, EyeOff, File, LayoutGrid, Pencil, Pin, PinOff, Plus, Settings, Square, X } from "lucide-react";
+import { Ellipsis, Eye, EyeOff, File, LayoutGrid, Pencil, Star, StarOff, Plus, Settings, Square, X } from "lucide-react";
 import { extension } from "../infra/client";
 
 const icons = {
@@ -10,8 +10,8 @@ const icons = {
   tab: File,
   stop: Square,
   edit: Pencil,
-  pin: Pin,
-  unpin: PinOff,
+  pin: Star,
+  unpin: StarOff,
   grid: LayoutGrid,
   eyeOff: EyeOff,
   eye: Eye,

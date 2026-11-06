@@ -229,6 +229,20 @@ describe("工作区持久化和分组", () => {
         .workspaces[0].id,
     ).toBe(second);
   });
+  it("工作区改名同步已标记的书签文件夹；失败时保留工作区名称", async () => {
+    const f = fixture();
+    const workspace = (await f.service.view(1)).config.workspaces[0];
+    let title = workspace.name;
+    const update = vi.fn(async (_id: string, changes: { title: string }) => { title = changes.title; return { id: "folder", title }; });
+    Object.assign(f.api, { bookmarks: { get: async () => [{ id: "folder", title }], update } });
+    f.local.bookmarkLinks = { folders: { [workspace.id]: "folder" }, managedFolders: { [workspace.id]: "folder" }, bookmarks: {} };
+    await f.service.execute({ type: "WORKSPACE_SAVE", id: workspace.id, name: "新名称", color: workspace.color }, 1);
+    expect(title).toBe("新名称");
+    update.mockRejectedValueOnce(new Error("书签更新失败"));
+    await expect(f.service.execute({ type: "WORKSPACE_SAVE", id: workspace.id, name: "另一个名称", color: workspace.color }, 1)).rejects.toThrow("书签更新失败");
+    expect((await f.service.config()).workspaces[0].name).toBe("新名称");
+    expect(title).toBe("新名称");
+  });
   it("固定页拖拽后 shortcuts 数组同步，恢复/重建工作区沿用新顺序", async () => {
     const f = fixture();
     const first = (await f.service.view(1)).activeId;
@@ -256,7 +270,7 @@ describe("工作区持久化和分组", () => {
     const shortcut = view.config.shortcuts[0];
     const second = (await f.service.execute({ type: "WORKSPACE_SAVE", name: "第二", color: "green" }, 1)).activeId;
     await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: second, name: "重复", url: shortcut.url }, 1);
-    await expect(f.service.execute({ type: "SHORTCUT_MOVE_WORKSPACE", id: shortcut.id, sourceWorkspaceId: first, workspaceId: second }, 1)).rejects.toThrow("该网址已在目标工作区固定");
+    await expect(f.service.execute({ type: "SHORTCUT_MOVE_WORKSPACE", id: shortcut.id, sourceWorkspaceId: first, workspaceId: second }, 1)).rejects.toThrow("该网址已在目标工作区收藏");
     const duplicate = (await f.service.config()).shortcuts.find((item) => item.workspaceId === second)!;
     await f.service.execute({ type: "SHORTCUT_REMOVE", id: duplicate.id }, 1);
     view = await f.service.execute({ type: "SHORTCUT_MOVE_WORKSPACE", id: shortcut.id, sourceWorkspaceId: first, workspaceId: second }, 1);
@@ -443,7 +457,7 @@ describe("工作区持久化和分组", () => {
     let view = await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId, name: "示例", url: "https://example.org/" }, 1);
     const shortcut = view.config.shortcuts[0];
     await expect(f.service.execute({ type: "SHORTCUT_SAVE", workspaceId, name: "重复", url: "https://example.org/" }, 1))
-      .rejects.toThrow("已在当前工作区固定");
+      .rejects.toThrow("已在当前工作区收藏");
     view = await f.service.execute({ type: "TAB_REMOVE", tabId: 1, close: true }, 1);
     expect(view.config.shortcuts).toContainEqual(shortcut);
     view = await f.service.execute({ type: "SHORTCUT_OPEN", id: shortcut.id }, 1);

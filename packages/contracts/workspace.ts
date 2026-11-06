@@ -102,6 +102,9 @@ export type AppInfo = {
 };
 export type Action =
   | { type: "VIEW" }
+  | { type: "BOOKMARK_FOLDER_RESTORE"; workspaceId: string }
+  | { type: "BOOKMARK_WORKSPACES_RESTORE"; ids: string[] }
+  | { type: "BOOKMARK_IMPORT"; workspaceId: string; ids: string[] }
   | { type: "WORKSPACE_SAVE"; id?: string; name: string; color: Color }
   | { type: "WORKSPACE_CLOSE"; id: string }
   | { type: "WORKSPACE_HIDE"; id: string }
@@ -284,6 +287,9 @@ export function isAction(input: unknown): input is Action {
     (Number.isInteger(a[k]) && Number(a[k]) >= 0);
   const keys: Record<string, string[]> = {
     VIEW: [],
+    BOOKMARK_FOLDER_RESTORE: ["workspaceId"],
+    BOOKMARK_WORKSPACES_RESTORE: ["ids"],
+    BOOKMARK_IMPORT: ["workspaceId", "ids"],
     WORKSPACE_SAVE: ["id", "name", "color"],
     WORKSPACE_CLOSE: ["id"],
     WORKSPACE_HIDE: ["id"],
@@ -324,6 +330,12 @@ export function isAction(input: unknown): input is Action {
   switch (a.type) {
     case "VIEW":
       return true;
+    case "BOOKMARK_WORKSPACES_RESTORE":
+      return Array.isArray(a.ids) && a.ids.length > 0 && a.ids.length <= 100 && a.ids.every((id) => typeof id === "string" && id.length > 0 && id.length <= 100);
+    case "BOOKMARK_FOLDER_RESTORE":
+      return str("workspaceId");
+    case "BOOKMARK_IMPORT":
+      return str("workspaceId") && Array.isArray(a.ids) && a.ids.length > 0 && a.ids.length <= 2000 && a.ids.every((id) => typeof id === "string" && id.length > 0 && id.length <= 100);
     case "WORKSPACE_SAVE":
       return (
         str("id", true) && str("name") && colors.includes(a.color as Color)

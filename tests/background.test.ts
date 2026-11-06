@@ -18,6 +18,7 @@ describe('后台消息来源与分组事件', () => {
         onInstalled: { addListener: vi.fn() },
         onStartup: { addListener: vi.fn() },
       },
+      bookmarks: { onCreated: { addListener: vi.fn() }, onChanged: { addListener: vi.fn() }, onMoved: { addListener: vi.fn() }, onRemoved: { addListener: vi.fn() }, onImportBegan: { addListener: vi.fn() }, onImportEnded: { addListener: vi.fn() } },
       sidePanel: { setPanelBehavior },
       tabGroups: { onRemoved: onGroupRemoved },
       tabs: { onRemoved: onTabRemoved },

@@ -11,6 +11,7 @@ import { resolveLanguage } from "../i18n";
 import { restoreNativeGroup, type ClosedNativeGroup } from "./native-group-restore";
 import { captureNativeArchive } from "./workspace-archive";
 import { projectWorkspaceView, type GroupBinding } from "./workspace-view";
+import { BookmarkSync } from "./bookmark-sync";
 
 type Session = {
   bindings: GroupBinding[];
@@ -35,6 +36,21 @@ const initialSession = (): Session => ({
 });
 export class WorkspaceService {
   constructor(private api: typeof chrome) {}
+  async reconcileBookmarks() {
+    const config = await this.config();
+    const before = new Map(config.shortcuts.map((s) => [s.id, { url: s.url, workspaceId: s.workspaceId }]));
+    if (await new BookmarkSync(this.api).reconcile(config)) {
+      const session = await this.session();
+      for (const key of Object.keys(session.opened)) {
+        const id = key.slice(key.indexOf(":") + 1);
+        const old = before.get(id), current = config.shortcuts.find((s) => s.id === id);
+        if (old && (!current || old.url !== current.url || old.workspaceId !== current.workspaceId)) delete session.opened[key];
+      }
+      await this.save(config, session);
+      return true;
+    }
+    return false;
+  }
   async invalidateGroupIds() {
     const snapshots = ((await this.api.storage.local.get("groupSnapshots")).groupSnapshots || []) as GroupSnapshot[];
     await this.api.storage.local.set({ groupSnapshots: snapshots.map((s) => ({ ...s, idsValid: false })) });
@@ -221,6 +237,8 @@ export class WorkspaceService {
       )!;
       const name = group.title?.trim().slice(0, 60) || "未命名分组";
       if (workspace.name !== name || workspace.color !== group.color) {
+        if (this.api.bookmarks && workspace.name !== name)
+          await new BookmarkSync(this.api).renameFolder(workspace.id, name);
         workspace.name = name;
         workspace.color = group.color;
         modified = true;
@@ -735,7 +753,13 @@ export class WorkspaceService {
     action: Exclude<Action, { type: "NATIVE" }>,
     windowId: number,
   ): Promise<View> {
-    if (action.type === "VIEW") await this.reconcileGroups(windowId);
+    if (action.type === "VIEW") {
+      await this.reconcileGroups(windowId);
+      if (this.api.bookmarks) {
+        await this.reconcileBookmarks();
+        await new BookmarkSync(this.api).migrate(await this.config());
+      }
+    }
     const originWindowId = windowId;
     const view = await this.view(windowId),
       config = view.config,
@@ -753,21 +777,37 @@ export class WorkspaceService {
     switch (action.type) {
       case "VIEW":
         return view;
+      case "BOOKMARK_FOLDER_RESTORE": {
+        const workspace = requireWorkspace(action.workspaceId);
+        await new BookmarkSync(this.api).restoreFolder(workspace, config);
+        break;
+      }
+      case "BOOKMARK_WORKSPACES_RESTORE": {
+        await new BookmarkSync(this.api).restoreWorkspaces(config, action.ids);
+        break;
+      }
+      case "BOOKMARK_IMPORT": {
+        const workspace = requireWorkspace(action.workspaceId);
+        await new BookmarkSync(this.api).importBookmarks(workspace, action.ids, config);
+        await this.save(config, session);
+        break;
+      }
       case "WORKSPACE_SAVE": {
         const name = action.name.trim();
         if (!name || name.length > 60) throw new Error("名称应为 1–60 个字符");
         if (action.id) {
-          Object.assign(requireWorkspace(action.id), {
-            name,
-            color: action.color,
-          });
-          for (const b of session.bindings.filter(
-            (b) => b.workspaceId === action.id,
-          ))
-            await this.api.tabGroups.update(b.groupId, {
-              title: name,
-              color: action.color,
-            });
+          const current = requireWorkspace(action.id);
+          const renamed = this.api.bookmarks && current.name !== name
+            ? await new BookmarkSync(this.api).renameFolder(current.id, name) : undefined;
+          try {
+            Object.assign(current, { name, color: action.color });
+            for (const b of session.bindings.filter((b) => b.workspaceId === action.id))
+              await this.api.tabGroups.update(b.groupId, { title: name, color: action.color });
+            await this.save(config, session);
+          } catch (error) {
+            if (renamed) await this.api.bookmarks.update(renamed.id, { title: renamed.previous }).catch(() => undefined);
+            throw error;
+          }
         } else {
           const id = crypto.randomUUID();
           config.workspaces.push({
@@ -777,8 +817,8 @@ export class WorkspaceService {
             createdAt: new Date().toISOString(),
           });
           session.active[windowId] = id;
+          await this.save(config, session);
         }
-        await this.save(config, session);
         if (!action.id) {
           const tab = await this.api.tabs.create({
             windowId,
@@ -1045,7 +1085,7 @@ export class WorkspaceService {
           action.id ? config.shortcuts.find((s) => s.id === action.id) : undefined;
         if (action.id && !existing) throw new Error("页面不存在");
         if (config.shortcuts.some((s) => s.workspaceId === action.workspaceId && s.url === url && s.id !== action.id))
-          throw new Error("该网址已在当前工作区固定");
+          throw new Error("该网址已在当前工作区收藏");
         const tab = action.tabId === undefined ? undefined : requireTab(action.tabId);
         if (tab && (tab.workspaceId !== action.workspaceId || tab.url !== url || (tab.shortcutId && tab.shortcutId !== existing?.id)))
           throw new Error("标签页面或所属工作区已发生变化，请刷新后重试");
@@ -1053,14 +1093,10 @@ export class WorkspaceService {
           for (const key of Object.keys(session.opened))
             if (key.slice(key.indexOf(":") + 1) === existing.id) delete session.opened[key];
         }
+        const shortcut = existing ?? { id: crypto.randomUUID(), workspaceId: action.workspaceId, name, url };
+        if (this.api.bookmarks) await new BookmarkSync(this.api).put({ ...shortcut, name, url }, requireWorkspace(action.workspaceId));
         if (existing) Object.assign(existing, { name, url });
-        else
-          config.shortcuts.push({
-            id: crypto.randomUUID(),
-            workspaceId: action.workspaceId,
-            name,
-            url,
-          });
+        else config.shortcuts.push(shortcut);
         if (tab) {
           const shortcut = existing || config.shortcuts[config.shortcuts.length - 1];
           session.opened[`${windowId}:${shortcut.id}`] = tab.id;
@@ -1104,13 +1140,14 @@ export class WorkspaceService {
         const target = requireWorkspace(action.workspaceId);
         const shortcut = config.shortcuts.find((item) => item.id === action.id);
         if (!shortcut || shortcut.workspaceId !== source.id)
-          throw new Error("固定页面不存在或所属工作区已发生变化，请刷新后重试");
+          throw new Error("收藏页面不存在或所属工作区已发生变化，请刷新后重试");
         if (source.id === target.id) break;
         if (config.shortcuts.some((item) => item.workspaceId === target.id && item.url === shortcut.url))
-          throw new Error("该网址已在目标工作区固定");
+          throw new Error("该网址已在目标工作区收藏");
         const targetOrder = orderedPageKeys(config.shortcuts, config.apps, target.id, target.pageOrder);
         source.pageOrder = source.pageOrder?.filter((key) => key !== `shortcut:${shortcut.id}`);
         target.pageOrder = [...targetOrder, `shortcut:${shortcut.id}`];
+        if (this.api.bookmarks) await new BookmarkSync(this.api).put({ ...shortcut, workspaceId: target.id }, target);
         shortcut.workspaceId = target.id;
         config.shortcuts = [...config.shortcuts.filter((item) => item.id !== shortcut.id), shortcut];
         for (const key of Object.keys(session.opened))
@@ -1127,6 +1164,7 @@ export class WorkspaceService {
         break;
       }
       case "SHORTCUT_REMOVE":
+        if (this.api.bookmarks) await new BookmarkSync(this.api).remove(action.id);
         config.shortcuts = config.shortcuts.filter((s) => s.id !== action.id);
         for (const key of Object.keys(session.opened))
           if (key.slice(key.indexOf(":") + 1) === action.id) delete session.opened[key];
@@ -1166,6 +1204,7 @@ export class WorkspaceService {
         break;
       case "IMPORT": {
         const imported = validateConfig(action.config);
+        await this.api.storage.local.set({ bookmarkLinks: { folders: {}, bookmarks: {} } });
         await this.save(imported, initialSession());
         await this.api.storage.local.set({ savedTabs: [], closedGroups: {} });
         break;
