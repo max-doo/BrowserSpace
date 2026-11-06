@@ -229,19 +229,32 @@ describe("工作区持久化和分组", () => {
         .workspaces[0].id,
     ).toBe(second);
   });
-  it("工作区改名同步已标记的书签文件夹；失败时保留工作区名称", async () => {
+  it("工作区改名同步关联的书签文件夹；失败时保留工作区名称", async () => {
     const f = fixture();
     const workspace = (await f.service.view(1)).config.workspaces[0];
     let title = workspace.name;
     const update = vi.fn(async (_id: string, changes: { title: string }) => { title = changes.title; return { id: "folder", title }; });
     Object.assign(f.api, { bookmarks: { get: async () => [{ id: "folder", title }], update } });
-    f.local.bookmarkLinks = { folders: { [workspace.id]: "folder" }, managedFolders: { [workspace.id]: "folder" }, bookmarks: {} };
+    f.local.bookmarkLinks = { folders: { [workspace.id]: "folder" }, bookmarks: {} };
     await f.service.execute({ type: "WORKSPACE_SAVE", id: workspace.id, name: "新名称", color: workspace.color }, 1);
     expect(title).toBe("新名称");
     update.mockRejectedValueOnce(new Error("书签更新失败"));
     await expect(f.service.execute({ type: "WORKSPACE_SAVE", id: workspace.id, name: "另一个名称", color: workspace.color }, 1)).rejects.toThrow("书签更新失败");
     expect((await f.service.config()).workspaces[0].name).toBe("新名称");
     expect(title).toBe("新名称");
+  });
+  it("书签文件夹改名同步工作区和关联标签组", async () => {
+    const f = fixture();
+    const workspace = (await f.service.view(1)).config.workspaces[0];
+    const runtime = f.session.runtime as { bindings: { workspaceId: string; groupId: number; windowId: number }[] };
+    runtime.bindings.push({ workspaceId: workspace.id, groupId: 20, windowId: 2 });
+    f.local.bookmarkLinks = { folders: { [workspace.id]: "folder" }, bookmarks: {} };
+    Object.assign(f.api, { bookmarks: { get: async () => [{ id: "folder", title: "浏览器名称" }] } });
+    expect(await f.service.syncBookmarkFolderName("folder")).toBe(true);
+    expect((await f.service.config()).workspaces[0].name).toBe("浏览器名称");
+    expect(f.groups[0].title).toBe("浏览器名称");
+    expect(await f.service.syncBookmarkFolderName("folder")).toBe(false);
+    expect(await f.service.syncBookmarkFolderName("unrelated")).toBe(false);
   });
   it("固定页拖拽后 shortcuts 数组同步，恢复/重建工作区沿用新顺序", async () => {
     const f = fixture();
@@ -1696,5 +1709,48 @@ describe("浏览器分组双向同步", () => {
     cfg = await f.service.config();
     expect(cfg.workspaces.find((w) => w.id === first)?.hidden).toBeUndefined();
     expect((await f.service.view(1)).activeId).toBe(first);
+  });
+  it("恢复隐藏工作区时仅恢复显示，不自动打开任何收藏或已保存页面", async () => {
+    const f = fixture();
+    const first = (await f.service.view(1)).activeId;
+    await f.service.add(1, first, 1);
+    await f.service.execute(
+      { type: "WORKSPACE_SAVE", name: "第二工作区", color: "green" },
+      1,
+    );
+    await f.service.execute(
+      {
+        type: "SHORTCUT_SAVE",
+        workspaceId: first,
+        name: "示例收藏",
+        url: "https://example.com/shortcut",
+      },
+      1,
+    );
+    await f.service.execute({ type: "WORKSPACE_HIDE", id: first }, 1);
+    expect((await f.service.config()).workspaces.find((w) => w.id === first)?.hidden).toBe(true);
+    const tabCountBefore = f.tabs.length;
+
+    await f.service.execute(
+      { type: "WORKSPACE_UNHIDE", id: first, restoreAndActivate: false },
+      1,
+    );
+    let cfg = await f.service.config();
+    expect(cfg.workspaces.find((w) => w.id === first)?.hidden).toBeUndefined();
+    expect(f.tabs.length).toBe(tabCountBefore);
+    expect(f.tabs.some((t) => t.url === "https://example.com/shortcut")).toBe(false);
+
+    await f.service.execute({ type: "WORKSPACE_HIDE", id: first }, 1);
+    expect((await f.service.config()).workspaces.find((w) => w.id === first)?.hidden).toBe(true);
+
+    await f.service.execute(
+      { type: "WORKSPACE_UNHIDE", id: first, restoreAndActivate: true },
+      1,
+    );
+    cfg = await f.service.config();
+    expect(cfg.workspaces.find((w) => w.id === first)?.hidden).toBeUndefined();
+    expect((await f.service.view(1)).activeId).toBe(first);
+    expect(f.tabs.some((t) => t.url === "https://example.com/shortcut")).toBe(false);
+    expect(f.tabs.some((t) => t.id === 1)).toBe(false);
   });
 });

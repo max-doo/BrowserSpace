@@ -32,16 +32,23 @@ export class BookmarkSync {
     await this.save(links);
     return folder.id;
   }
-  // Only rename folders whose ownership was explicitly recorded by this version.
   async renameFolder(workspaceId: string, name: string): Promise<{ id: string; previous: string } | undefined> {
     const links = await this.links();
     const id = links.folders[workspaceId];
-    if (!id || links.managedFolders?.[workspaceId] !== id) return;
+    if (!id) return;
     const folder = await this.node(id);
     if (!folder || folder.url || folder.unmodifiable) throw new Error("关联的书签文件夹已不存在或不可修改，请先恢复书签文件夹");
     if (folder.title === name) return;
     await this.api.bookmarks.update(id, { title: name });
     return { id, previous: folder.title };
+  }
+  async linkedFolderName(id: string): Promise<{ workspaceId: string; name: string } | undefined> {
+    const links = await this.links();
+    const workspaceId = Object.keys(links.folders).find((key) => links.folders[key] === id);
+    if (!workspaceId) return;
+    const folder = await this.node(id);
+    if (!folder || folder.url) return;
+    return { workspaceId, name: folder.title.trim().slice(0, 60) || "未命名工作区" };
   }
   async restoreFolder(workspace: Workspace, config: Config) {
     const links = await this.links();

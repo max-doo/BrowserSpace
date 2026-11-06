@@ -1035,7 +1035,7 @@ main > .local-apps {
   right: auto;
   z-index: 20;
   min-width: min(170px, calc(100vw - 16px));
-  max-width: calc(100vw - 16px);
+  max-width: min(280px, calc(100vw - 16px));
   /* 工作区较多时菜单仍可滚动，但限制一个较大的高度，避免占满整屏。 */
   max-height: min(480px, calc(100vh - 16px));
   overflow: auto;
@@ -1055,6 +1055,8 @@ main > .local-apps {
   align-items: center;
   gap: 8px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .menu-content > button svg {
   flex-shrink: 0;
@@ -1568,3 +1570,105 @@ dialog .check input { min-height: 18px; width: 18px; height: 18px; flex: 0 0 aut
 
 .bookmark-expand, .bookmark-expand-spacer { flex: 0 0 20px; width: 20px; min-width: 20px; }
 .bookmark-expand { display: grid; place-items: center; padding: 2px; min-height: 24px; background: transparent; border: 0; color: var(--muted); }
+
+/* Floating Toast (脱离文档流，不占用页面排版空间) */
+.toast-container {
+  position: fixed;
+  bottom: 16px;
+  left: 12px;
+  right: 12px;
+  z-index: 9999;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+}
+.toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: 340px;
+  padding: 10px 14px;
+  background: #242833;
+  color: #f0f3f6;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.25);
+  font-size: var(--font-body);
+  line-height: 1.4;
+  animation: toast-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  backdrop-filter: blur(8px);
+}
+.toast.toast-leave {
+  animation: toast-out 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.toast-message {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-body);
+  color: #f0f3f6;
+}
+.toast-action {
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-size: var(--font-body);
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+.toast-action:hover {
+  background: rgba(96, 165, 250, 0.15);
+  opacity: 0.95;
+}
+.toast-action:active {
+  background: rgba(96, 165, 250, 0.25);
+}
+
+@media (prefers-color-scheme: light) {
+  .toast {
+    background: #1e232d;
+    color: #f8fafc;
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+  }
+  .toast-message {
+    color: #f8fafc;
+  }
+  .toast-action {
+    color: #60a5fa;
+  }
+  .toast-action:hover {
+    background: rgba(96, 165, 250, 0.2);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}

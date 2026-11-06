@@ -125,7 +125,7 @@ Chrome 自带的标签页组虽然有所帮助，但关闭标签组意味着丢�
 * **Windows x64 测试包**：运行 `TabSpace-<版本>-windows-x64-setup.exe`。它会安装本地组件，并将扩展解压到 `%LOCALAPPDATA%\TabSpace\ChromeExtension`。在 Chrome 打开 `chrome://extensions`，开启开发者模式，点击“加载已解压的扩展程序”，选择该目录。后续更新时运行新版安装包，再到扩展管理页点“重新加载”。
 * **开发者加载方式**：
   1. 下载或克隆本仓库；
-  2. 运行 `npm ci && npm run build`；
+  2. 运行 `pnpm install && pnpm run build`；
   3. 在 Chrome 地址栏打开 `chrome://extensions` 并开启右上角“开发者模式”；
   4. 点击“加载已解压的扩展程序”，选择项目下的 `dist/extension` 目录。
 
@@ -176,21 +176,22 @@ TabSpace 极其重视用户隐私与数据主权：
 
 ### 环境要求
 - Node.js >= 22.12 或 24+
+- pnpm >= 9 或 10+
 - Go >= 1.25（仅在编译本地 Native Host 时需要）
 
 ### 常用命令
 ```powershell
 # 安装依赖
-npm ci
+pnpm install
 
 # 启动扩展热更新开发服务 (Vite)
-npm run dev:extension
+pnpm run dev:extension
 
 # 运行自动化测试与类型检查
-npm run check
+pnpm run check
 
 # 构建生产版本 (输出至 dist/extension)
-npm run build
+pnpm run build
 ```
 
 ### 文档索引

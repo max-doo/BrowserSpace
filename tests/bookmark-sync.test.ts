@@ -75,7 +75,7 @@ describe("browser bookmark synchronization", () => {
     expect(f.root.children!.find((n) => n.id === source.id)!.children).toHaveLength(0);
     expect(target.children!.map((n) => n.id)).toContain(imported.id);
   });
-  it("renames only owned folders, including after the user moves them", async () => {
+  it("renames linked folders, including legacy folders and folders moved by the user", async () => {
     const f = fixture(); await f.sync.migrate(f.config);
     const folder = f.root.children![0];
     const dest = await f.api.bookmarks.create({ parentId: f.root.id, title: "用户目录" });
@@ -85,8 +85,8 @@ describe("browser bookmark synchronization", () => {
     const state = f.storage.bookmarkLinks as { managedFolders: Record<string, string> };
     delete state.managedFolders.a;
     f.storage.bookmarkLinks = state;
-    await f.sync.renameFolder("a", "不应覆盖");
-    expect(f.nodes.get(folder.id)?.title).toBe("项目");
+    await f.sync.renameFolder("a", "新名称");
+    expect(f.nodes.get(folder.id)?.title).toBe("新名称");
   });
   it("creates its own folder even when an unrelated folder has the same name", async () => {
     const f = fixture();
@@ -136,7 +136,7 @@ describe("browser bookmark synchronization", () => {
     expect(links.managedFolders?.[workspace.id]).toBeUndefined();
     expect(f.nodes.get(bookmark.id)?.parentId).toBe(folder.id);
     await f.sync.renameFolder(workspace.id, "变更名称");
-    expect(f.nodes.get(folder.id)?.title).toBe("以前的工作");
+    expect(f.nodes.get(folder.id)?.title).toBe("变更名称");
   });
   it("rejects restoring a folder already linked to a workspace", async () => {
     const f = fixture(); await f.sync.migrate(f.config);

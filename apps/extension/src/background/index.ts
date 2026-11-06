@@ -147,7 +147,13 @@ const syncBookmarks = () => {
   void enqueue(() => service.reconcileBookmarks()).then(changed).catch(console.error);
 };
 chrome.bookmarks.onCreated.addListener(syncBookmarks);
-chrome.bookmarks.onChanged.addListener(syncBookmarks);
+chrome.bookmarks.onChanged.addListener((id, changeInfo) => {
+  if (importingBookmarks) return;
+  void enqueue(async () => {
+    if (changeInfo.title !== undefined) await service.syncBookmarkFolderName(id);
+    await service.reconcileBookmarks();
+  }).then(changed).catch(console.error);
+});
 chrome.bookmarks.onMoved.addListener(syncBookmarks);
 chrome.bookmarks.onRemoved.addListener(syncBookmarks);
 chrome.bookmarks.onImportBegan.addListener(() => { importingBookmarks = true; });

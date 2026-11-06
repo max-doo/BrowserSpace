@@ -37,6 +37,7 @@ import { BookmarkWorkspaceRestore } from "./BookmarkWorkspaceRestore";
 import { ContextMenu } from "./ContextMenu";
 import { Icon, type IconName, sameOrigin, TabIcon } from "./icons";
 import { SearchPanel } from "./SearchPanel";
+import { Toast, type ToastData } from "./Toast";
 import { WorkspaceDock, type DockMenuItem } from "./WorkspaceDock";
 import { workspaceRows } from "./page-rows";
 import "./style.css";
@@ -376,6 +377,13 @@ export default function App() {
     showContextMenu(target, { x: event.clientX, y: event.clientY });
   };
   const closeContextMenu = () => setContextMenu(undefined);
+  const [toast, setToast] = useState<ToastData | null>(null);
+  const showToast = useCallback((data: Omit<ToastData, "id">) => {
+    setToast({ id: crypto.randomUUID(), ...data });
+  }, []);
+  const closeToast = useCallback(() => {
+    setToast(null);
+  }, []);
   const [showHiddenMenu, setShowHiddenMenu] = useState(false);
   const hiddenMenuRef = useRef<HTMLDivElement>(null);
   const hiddenTriggerRef = useRef<HTMLButtonElement>(null);
@@ -571,6 +579,27 @@ export default function App() {
     catch (e) { const message = (e as Error).message; setError(message); setFormError(message); return undefined; }
     finally { setBusy(false); }
   }
+  const removeShortcutWithUndo = (shortcut: Shortcut, tabId?: number) => {
+    void act({ type: "SHORTCUT_REMOVE", id: shortcut.id });
+    showToast({
+      message: t("shortcutRemoved"),
+      actionLabel: t("undo"),
+      onAction: async () => {
+        await act({
+          type: "SHORTCUT_SAVE",
+          workspaceId: shortcut.workspaceId,
+          name: shortcut.name,
+          url: shortcut.url,
+          tabId,
+        });
+        showToast({
+          message: t("shortcutRestored"),
+          duration: 2500,
+        });
+      },
+      duration: 5000,
+    });
+  };
   async function appAction(app: AppInfo, method: "APP_START" | "APP_STOP", workspaceId?: string) {
     if (starting.includes(app.appId) || !view) return;
     const target = workspaceId ?? view.activeId;
@@ -843,8 +872,12 @@ export default function App() {
             {t("close")}
           </button>
         )}
-        <button type="button" className="danger" onClick={() => void act({ type: "SHORTCUT_REMOVE", id: item.shortcut.id })}>
-          {t("unpinTab", { title: item.shortcut.name })}
+        <button
+          type="button"
+          className="danger"
+          onClick={() => removeShortcutWithUndo(item.shortcut, item.tabId)}
+        >
+          {t("unpinShortcut")}
         </button>
       </>
     ) : appMenuItems(item.app, item.workspaceId, item.tabId)
@@ -1059,7 +1092,7 @@ export default function App() {
                     label={matchedPinned ? t("unpinTab", { title: tabItem.title }) : t("pinTab", { title: tabItem.title })}
                     icon="pin"
                     onClick={() => {
-                      if (matchedPinned) void act({ type: "SHORTCUT_REMOVE", id: matchedPinned.id });
+                      if (matchedPinned) removeShortcutWithUndo(matchedPinned, tabItem.id);
                       else void act({ type: "SHORTCUT_SAVE", workspaceId: workspace.id, name: tabItem.title, url: tabItem.url, tabId: tabItem.id });
                     }}
                   />
@@ -1725,6 +1758,7 @@ export default function App() {
         </Modal>
       )}
       {extension && !privacyAcked && <PrivacyGate onStart={acknowledgePrivacy} />}
+      {toast && <Toast key={toast.id} toast={toast} onClose={closeToast} />}
       </div>
     </I18nProvider>
   );

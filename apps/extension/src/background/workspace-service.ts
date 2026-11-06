@@ -36,6 +36,19 @@ const initialSession = (): Session => ({
 });
 export class WorkspaceService {
   constructor(private api: typeof chrome) {}
+  async syncBookmarkFolderName(id: string) {
+    const linked = await new BookmarkSync(this.api).linkedFolderName(id);
+    if (!linked) return false;
+    const config = await this.config();
+    const workspace = config.workspaces.find((item) => item.id === linked.workspaceId);
+    if (!workspace || workspace.name === linked.name) return false;
+    const session = await this.session();
+    for (const binding of session.bindings.filter((item) => item.workspaceId === workspace.id))
+      await this.api.tabGroups.update(binding.groupId, { title: linked.name });
+    workspace.name = linked.name;
+    await this.save(config, session);
+    return true;
+  }
   async reconcileBookmarks() {
     const config = await this.config();
     const before = new Map(config.shortcuts.map((s) => [s.id, { url: s.url, workspaceId: s.workspaceId }]));
@@ -865,15 +878,6 @@ export class WorkspaceService {
         await this.save(config, session);
         if (action.restoreAndActivate) {
           await this.reconcileGroups(windowId);
-          const current = await this.view(windowId);
-          const saved = (await this.savedTabs()).some((tab) => tab.workspaceId === action.id);
-          if (saved) {
-            await this.resumeWorkspace(windowId, action.id);
-          } else if (!current.tabs.some((tab) => tab.workspaceId === action.id)) {
-            for (const shortcut of config.shortcuts.filter((item) => item.workspaceId === action.id)) {
-              await this.open(windowId, action.id, shortcut.url, shortcut.id, true);
-            }
-          }
           await this.activate(windowId, action.id);
         }
         break;

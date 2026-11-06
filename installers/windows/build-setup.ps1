@@ -10,9 +10,9 @@ try {
   if ($LASTEXITCODE -ne 0 -or ($target -join '/') -ne 'windows/amd64') {
     throw 'Build the x64 setup with GOOS=windows and GOARCH=amd64.'
   }
-  & npm run build
+  & pnpm run build
   if ($LASTEXITCODE -ne 0) { throw 'Extension build failed.' }
-  & npm run build:host
+  & pnpm run build:host
   if ($LASTEXITCODE -ne 0) { throw 'Native Host build failed.' }
 
   $manifest = Get-Content -LiteralPath 'dist/extension/manifest.json' -Raw | ConvertFrom-Json
