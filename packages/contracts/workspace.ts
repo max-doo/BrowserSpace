@@ -111,7 +111,7 @@ export type Action =
   | { type: "WORKSPACE_UNHIDE"; id: string; restoreAndActivate?: boolean }
   | { type: "WORKSPACE_RECREATE"; id: string }
   | { type: "WORKSPACE_RESUME"; id: string; savedTabId?: string }
-  | { type: "WORKSPACE_REMOVE"; id: string; closeTabs: boolean }
+  | { type: "WORKSPACE_REMOVE"; id: string; closeTabs: boolean; deleteBookmarks?: boolean }
   | { type: "WORKSPACE_ACTIVATE"; id: string }
   | { type: "WORKSPACE_REORDER"; ids: string[] }
   | { type: "TAB_ADD"; workspaceId: string; tabId?: number }
@@ -296,7 +296,7 @@ export function isAction(input: unknown): input is Action {
     WORKSPACE_UNHIDE: ["id", "restoreAndActivate"],
     WORKSPACE_RECREATE: ["id"],
     WORKSPACE_RESUME: ["id", "savedTabId"],
-    WORKSPACE_REMOVE: ["id", "closeTabs"],
+    WORKSPACE_REMOVE: ["id", "closeTabs", "deleteBookmarks"],
     WORKSPACE_ACTIVATE: ["id"],
     WORKSPACE_REORDER: ["ids"],
     TAB_ADD: ["workspaceId", "tabId"],
@@ -341,7 +341,11 @@ export function isAction(input: unknown): input is Action {
         str("id", true) && str("name") && colors.includes(a.color as Color)
       );
     case "WORKSPACE_REMOVE":
-      return str("id") && typeof a.closeTabs === "boolean";
+      return (
+        str("id") &&
+        typeof a.closeTabs === "boolean" &&
+        (a.deleteBookmarks === undefined || typeof a.deleteBookmarks === "boolean")
+      );
     case "WORKSPACE_CLOSE":
       return str("id");
     case "WORKSPACE_ACTIVATE":

@@ -1280,6 +1280,8 @@ describe("配置与消息边界", () => {
     expect(isAction({ type: "TAB_ADD", workspaceId: "x", tabId: -1 })).toBe(
       false,
     );
+    expect(isAction({ type: "WORKSPACE_REMOVE", id: "w1", closeTabs: false, deleteBookmarks: true })).toBe(true);
+    expect(isAction({ type: "WORKSPACE_REMOVE", id: "w1", closeTabs: false, deleteBookmarks: "true" })).toBe(false);
   });
   it("导入不携带运行时 IDs 或命令，非法归属拒绝", async () => {
     const f = fixture(),
