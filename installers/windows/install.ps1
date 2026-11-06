@@ -1,13 +1,33 @@
+﻿[CmdletBinding(DefaultParameterSetName = 'Id')]
 param(
-  [Parameter(Mandatory = $true)][ValidatePattern('^[a-p]{32}$')][string]$ExtensionId,
+  [Parameter(Mandatory = $true, ParameterSetName = 'Id')]
+  [ValidatePattern('^[a-p]{32}$')][string]$ExtensionId,
+  [Parameter(Mandatory = $true, ParameterSetName = 'Directory')]
+  [string]$ExtensionDirectory,
+  [string]$HostBinary,
   [switch]$SkipBuild
 )
 $ErrorActionPreference = 'Stop'
-$projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
-$sourceBinary = Join-Path $projectRoot 'dist\native-host\workspace-local-host.exe'
-if (-not $SkipBuild) {
-  Push-Location (Join-Path $projectRoot 'apps\native-host')
-  try { & go build -trimpath -o $sourceBinary .; if ($LASTEXITCODE -ne 0) { throw 'Host 构建失败' } } finally { Pop-Location }
+if ($ExtensionDirectory) {
+  $directory = (Resolve-Path -LiteralPath $ExtensionDirectory).ProviderPath
+  $extensionManifest = Get-Content -LiteralPath (Join-Path $directory 'manifest.json') -Raw | ConvertFrom-Json
+  if ($extensionManifest.key) { throw 'Use -ExtensionId for an extension with a manifest key.' }
+  # Chromium hashes the Windows unpacked path as UTF-16LE with an uppercase drive letter.
+  $directory = $directory.Substring(0,1).ToUpperInvariant() + $directory.Substring(1)
+  $sha256 = [System.Security.Cryptography.SHA256]::Create()
+  try { $digest = $sha256.ComputeHash([System.Text.Encoding]::Unicode.GetBytes($directory)) }
+  finally { $sha256.Dispose() }
+  $ExtensionId = -join ($digest[0..15] | ForEach-Object { [char](97 + ($_ -shr 4)); [char](97 + ($_ -band 15)) })
+}
+if ($HostBinary) {
+  $sourceBinary = (Resolve-Path -LiteralPath $HostBinary).ProviderPath
+} else {
+  $projectRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..\..')).Path
+  $sourceBinary = Join-Path $projectRoot 'dist\native-host\workspace-local-host.exe'
+  if (-not $SkipBuild) {
+    Push-Location (Join-Path $projectRoot 'apps\native-host')
+    try { & go build -trimpath -o $sourceBinary .; if ($LASTEXITCODE -ne 0) { throw 'Host 构建失败' } } finally { Pop-Location }
+  }
 }
 if (-not (Test-Path -LiteralPath $sourceBinary)) { throw '缺少 Native Host 可执行程序' }
 $installRoot = Join-Path $env:LOCALAPPDATA 'TabSpace'
@@ -40,6 +60,7 @@ if (-not $originList.Contains($origin)) { $originList.Add($origin) }
 & $targetBinary --shutdown
 Start-Sleep -Milliseconds 150
 & $targetBinary --initialize
+if ($LASTEXITCODE -ne 0) { throw 'Native Host initialization failed.' }
 $manifest = @{name='dev.workspace.local_host';description='TabSpace Native Host';path=$targetBinary;type='stdio';allowed_origins=$origins}
 $manifestPath = Join-Path $installRoot 'native-host.json'
 [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))

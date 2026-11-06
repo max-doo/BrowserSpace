@@ -122,7 +122,7 @@ Chrome 自带的标签页组虽然有所帮助，但关闭标签组意味着丢�
 ## 🚀 快速上手
 
 ### 步骤 1：安装扩展
-* **Chrome 应用商店**：即将上架（提交审核中）。
+* **Windows x64 测试包**：运行 `TabSpace-<版本>-windows-x64-setup.exe`。它会安装本地组件，并将扩展解压到 `%LOCALAPPDATA%\TabSpace\ChromeExtension`。在 Chrome 打开 `chrome://extensions`，开启开发者模式，点击“加载已解压的扩展程序”，选择该目录。后续更新时运行新版安装包，再到扩展管理页点“重新加载”。
 * **开发者加载方式**：
   1. 下载或克隆本仓库；
   2. 运行 `npm ci && npm run build`；
@@ -141,7 +141,7 @@ Chrome 自带的标签页组虽然有所帮助，但关闭标签组意味着丢�
 
 ## ⚙️ 本地组件安装说明（可选功能）
 
-如果你需要使用“本地应用联动”功能（在工作区中直接启动和停止本机开发命令）：
+Windows 测试包已为安装目录里的扩展注册本地组件。从源码加载扩展时，如需在工作区中启动和停止本机开发命令，可手动注册：
 
 1. 确认已在 Chrome 中加载 TabSpace 扩展并复制其扩展 ID；
 2. 打开 Windows PowerShell，执行当前用户的单机安装脚本：
@@ -151,6 +151,8 @@ Chrome 自带的标签页组虽然有所帮助，但关闭标签组意味着丢�
 3. 重新打开扩展侧栏，点击右上角“应用管理”添加本地项目即可。
 
 > *注：本地组件仅支持 Windows，采用严格的回环地址（127.0.0.1）通信与受控 Windows Job 隔离，不上传任何代码或系统数据。*
+
+在已安装项目依赖、Go 和 NSIS 的 Windows x64 环境中，运行 `powershell -ExecutionPolicy Bypass -File .\installers\windows\build-setup.ps1` 可在 `dist` 生成测试包。若 `makensis.exe` 不在 PATH 中，通过 `-MakeNsis` 指定它的路径。
 
 ---
 
