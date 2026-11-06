@@ -61,6 +61,8 @@ export const en: Record<TranslationKey, string> = {
   closeGroupExplanation: "Both options close the browser tabs. Favorite pages are always kept.",
   closeAndHideWorkspace: "Close and hide workspace",
   closeAndHideWorkspaceTitle: "Save open tabs, close group, and move workspace to hidden list",
+  hideWorkspace: "Hide workspace",
+  hideWorkspaceTitle: "Move workspace to the hidden list",
   hiddenWorkspaces: "Hidden workspaces",
   hiddenWorkspacesShort: "Hidden",
   hiddenWorkspacesEmpty: "No hidden workspaces",

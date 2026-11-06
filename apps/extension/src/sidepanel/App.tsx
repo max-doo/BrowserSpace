@@ -348,7 +348,18 @@ export default function App() {
     observer.observe(list);
     if (workspaceNavRef.current) observer.observe(workspaceNavRef.current);
     list.querySelectorAll("button").forEach((button) => observer.observe(button));
-    return () => observer.disconnect();
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? list.clientWidth : 1;
+      const previous = list.scrollLeft;
+      list.scrollLeft += event.deltaY * scale;
+      if (list.scrollLeft !== previous) event.preventDefault();
+    };
+    list.addEventListener("wheel", onWheel, { passive: false });
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("wheel", onWheel);
+    };
   }, [view?.activeId, view?.config.workspaces, showApps, grouped, updateWorkspaceOverflow]);
   const [contextMenu, setContextMenu] = useState<{
     x: number;
@@ -692,10 +703,10 @@ export default function App() {
               </button>
               <button
                 disabled={busy || visibleWorkspaces.length <= 1}
-                title={visibleWorkspaces.length <= 1 ? t("atLeastOneVisibleWorkspace") : t("closeAndHideWorkspaceTitle")}
+                title={visibleWorkspaces.length <= 1 ? t("atLeastOneVisibleWorkspace") : view.tabs.some((tab) => tab.workspaceId === workspace.id) ? t("closeAndHideWorkspaceTitle") : t("hideWorkspaceTitle")}
                 onClick={() => void act({ type: "WORKSPACE_HIDE", id: workspace.id })}
               >
-                {t("closeAndHideWorkspace")}
+                {view.tabs.some((tab) => tab.workspaceId === workspace.id) ? t("closeAndHideWorkspace") : t("hideWorkspace")}
               </button>
               <button
                 onClick={() => {

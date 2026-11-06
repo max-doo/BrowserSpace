@@ -59,6 +59,8 @@ export const zh = {
   closeGroupExplanation: "两种方式都会关闭浏览器中的标签页。收藏页面始终保留。",
   closeAndHideWorkspace: "关闭并隐藏工作区",
   closeAndHideWorkspaceTitle: "保存已打开的标签并关闭，将该工作区移至隐藏列表",
+  hideWorkspace: "隐藏工作区",
+  hideWorkspaceTitle: "将该工作区移至隐藏列表",
   hiddenWorkspaces: "隐藏的工作区",
   hiddenWorkspacesShort: "已隐藏",
   hiddenWorkspacesEmpty: "暂无隐藏的工作区",

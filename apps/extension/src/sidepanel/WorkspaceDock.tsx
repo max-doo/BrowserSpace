@@ -1,4 +1,5 @@
 import { Fragment, useLayoutEffect, useRef, useState, type DragEvent } from "react";
+import { createPortal } from "react-dom";
 import type { Action, AppInfo, Shortcut, Tab, View } from "../../../../packages/contracts/workspace";
 import { pageKey } from "../../../../packages/contracts/page-order";
 import { useI18n } from "../i18n/context";
@@ -36,18 +37,21 @@ export function WorkspaceDock({ workspaceId, rows, view, apps, starting, iconRev
   const dockRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
-    const label = labelRef.current, row = label?.parentElement, dock = dockRef.current;
-    if (!pointed || !label || !row || !dock) return;
+    const label = labelRef.current;
+    if (!pointed || !label) return;
     const positionLabel = () => {
       const item = pointed.button.getBoundingClientRect();
-      const left = item.left + item.width / 2 - row.getBoundingClientRect().left - label.offsetWidth / 2;
-      label.style.left = `${Math.max(0, Math.min(left, row.clientWidth - label.offsetWidth))}px`;
+      const gap = 6, edge = 4;
+      const left = item.left + item.width / 2 - label.offsetWidth / 2;
+      const below = item.bottom + gap;
+      label.style.left = `${Math.max(edge, Math.min(left, window.innerWidth - label.offsetWidth - edge))}px`;
+      label.style.top = `${below + label.offsetHeight <= window.innerHeight - edge ? below : Math.max(edge, item.top - label.offsetHeight - gap)}px`;
     };
     positionLabel();
-    dock.addEventListener("scroll", positionLabel);
+    window.addEventListener("scroll", positionLabel, true);
     window.addEventListener("resize", positionLabel);
     return () => {
-      dock.removeEventListener("scroll", positionLabel);
+      window.removeEventListener("scroll", positionLabel, true);
       window.removeEventListener("resize", positionLabel);
     };
   }, [pointed]);
@@ -152,6 +156,6 @@ export function WorkspaceDock({ workspaceId, rows, view, apps, starting, iconRev
         <Icon name="plus" size={13} />
       </button>
     </div>
-    {pointed && <div className="dock-item-name" aria-hidden="true"><span ref={labelRef}>{pointed.label}</span></div>}
+    {pointed && createPortal(<span className="dock-item-name" ref={labelRef} aria-hidden="true">{pointed.label}</span>, document.body)}
   </div>;
 }
