@@ -919,6 +919,16 @@ export class WorkspaceService {
         if (!config.workspaces.some((w) => !w.hidden) && config.workspaces.length) {
           delete config.workspaces[0].hidden;
         }
+        const removedShortcutIds = config.shortcuts
+          .filter((s) => s.workspaceId === action.id)
+          .map((s) => s.id);
+        if (this.api.bookmarks) {
+          await new BookmarkSync(this.api).removeWorkspace(
+            action.id,
+            Boolean(action.deleteBookmarks),
+            removedShortcutIds,
+          );
+        }
         config.shortcuts = config.shortcuts.filter(
           (s) => s.workspaceId !== action.id,
         );

@@ -29,6 +29,18 @@ function fixture() {
         node.parentId = dest.parentId; nodes.get(dest.parentId)!.children!.push(node); return structuredClone(node);
       },
       remove: async (id: string) => { const node = nodes.get(id)!; const parent = nodes.get(node.parentId!)!; parent.children = parent.children!.filter((child) => child.id !== id); nodes.delete(id); },
+      removeTree: async (id: string) => {
+        const removeSubtree = (nodeId: string) => {
+          const n = nodes.get(nodeId);
+          if (!n) return;
+          for (const child of n.children ?? []) removeSubtree(child.id);
+          nodes.delete(nodeId);
+        };
+        const node = nodes.get(id)!;
+        const parent = nodes.get(node.parentId!)!;
+        parent.children = parent.children!.filter((child) => child.id !== id);
+        removeSubtree(id);
+      },
     },
   };
   const config: Config = { version: 1, workspaces: [
@@ -138,6 +150,39 @@ describe("browser bookmark synchronization", () => {
     await f.sync.renameFolder(workspace.id, "变更名称");
     expect(f.nodes.get(folder.id)?.title).toBe("变更名称");
   });
+  it("deletes folder and bookmarks when removeWorkspace is called with deleteBookmarkTree: true", async () => {
+    const f = fixture();
+    await f.sync.migrate(f.config);
+    const folder = f.root.children![0];
+    const bookmark = folder.children![0];
+    expect(f.nodes.has(folder.id)).toBe(true);
+    expect(f.nodes.has(bookmark.id)).toBe(true);
+
+    await (f.sync as any).removeWorkspace("a", true, ["s"]);
+    expect(f.nodes.has(folder.id)).toBe(false);
+    expect(f.nodes.has(bookmark.id)).toBe(false);
+    expect(f.root.children?.some((child) => child.id === folder.id)).toBe(false);
+
+    const links = (f.storage.bookmarkLinks as { folders: Record<string, string>; bookmarks: Record<string, string> });
+    expect(links.folders["a"]).toBeUndefined();
+    expect(links.bookmarks["s"]).toBeUndefined();
+  });
+
+  it("preserves folder and bookmarks but unbinds links when removeWorkspace is called with deleteBookmarkTree: false", async () => {
+    const f = fixture();
+    await f.sync.migrate(f.config);
+    const folder = f.root.children![0];
+    const bookmark = folder.children![0];
+
+    await (f.sync as any).removeWorkspace("a", false, ["s"]);
+    expect(f.nodes.has(folder.id)).toBe(true);
+    expect(f.nodes.has(bookmark.id)).toBe(true);
+
+    const links = (f.storage.bookmarkLinks as { folders: Record<string, string>; bookmarks: Record<string, string> });
+    expect(links.folders["a"]).toBeUndefined();
+    expect(links.bookmarks["s"]).toBeUndefined();
+  });
+
   it("rejects restoring a folder already linked to a workspace", async () => {
     const f = fixture(); await f.sync.migrate(f.config);
     await expect(f.sync.restoreWorkspaces(f.config, [f.root.children![0].id])).rejects.toThrow("已关联工作区");

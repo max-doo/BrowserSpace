@@ -383,6 +383,29 @@ describe("工作区持久化和分组", () => {
       ),
     ).rejects.toThrow("至少保留");
   });
+  it("删除工作区时支持根据 deleteBookmarks 选项清理或保留书签", async () => {
+    const f = fixture();
+    const ws1 = (await f.service.view(1)).activeId;
+    await f.service.execute({ type: "WORKSPACE_SAVE", name: "第二工作区", color: "green" }, 1);
+
+    let removedTreeId = "";
+    Object.assign(f.api, {
+      bookmarks: {
+        get: async (id: string) => [{ id, title: "工作区书签" }],
+        removeTree: async (id: string) => { removedTreeId = id; },
+      },
+    });
+    f.local.bookmarkLinks = { folders: { [ws1]: "folder-1" }, bookmarks: { "s-1": "b-1" } };
+    const config = await f.service.config();
+    config.shortcuts.push({ id: "s-1", workspaceId: ws1, name: "书签1", url: "https://example.org" });
+    await f.api.storage.local.set({ config });
+
+    await f.service.execute({ type: "WORKSPACE_REMOVE", id: ws1, closeTabs: false, deleteBookmarks: true }, 1);
+    expect(removedTreeId).toBe("folder-1");
+    const links = (f.local.bookmarkLinks as { folders: Record<string, string>; bookmarks: Record<string, string> });
+    expect(links.folders[ws1]).toBeUndefined();
+    expect(links.bookmarks["s-1"]).toBeUndefined();
+  });
   it("新会话不凭 URL 或组名认领现存标签", async () => {
     const f = fixture(),
       id = (await f.service.view(1)).activeId;

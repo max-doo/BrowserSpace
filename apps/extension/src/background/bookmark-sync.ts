@@ -147,6 +147,26 @@ export class BookmarkSync {
       await this.save(links);
     }
   }
+  async removeWorkspace(workspaceId: string, deleteBookmarkTree: boolean, shortcutIds: string[] = []) {
+    const links = await this.links();
+    const folderId = links.folders[workspaceId];
+    if (deleteBookmarkTree && folderId) {
+      const folder = await this.node(folderId);
+      if (folder && !folder.url && !folder.unmodifiable) {
+        if ("removeTree" in this.api.bookmarks && typeof this.api.bookmarks.removeTree === "function") {
+          await this.api.bookmarks.removeTree(folderId);
+        } else {
+          await this.api.bookmarks.remove(folderId);
+        }
+      }
+    }
+    delete links.folders[workspaceId];
+    if (links.managedFolders) delete links.managedFolders[workspaceId];
+    for (const sid of shortcutIds) {
+      delete links.bookmarks[sid];
+    }
+    await this.save(links);
+  }
   async remove(id: string) {
     const links = await this.links();
     const bookmark = await this.node(links.bookmarks[id]);
