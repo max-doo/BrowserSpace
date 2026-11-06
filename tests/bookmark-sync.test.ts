@@ -158,7 +158,7 @@ describe("browser bookmark synchronization", () => {
     expect(f.nodes.has(folder.id)).toBe(true);
     expect(f.nodes.has(bookmark.id)).toBe(true);
 
-    await (f.sync as any).removeWorkspace("a", true, ["s"]);
+    await f.sync.removeWorkspace("a", true, ["s"]);
     expect(f.nodes.has(folder.id)).toBe(false);
     expect(f.nodes.has(bookmark.id)).toBe(false);
     expect(f.root.children?.some((child) => child.id === folder.id)).toBe(false);
@@ -174,7 +174,7 @@ describe("browser bookmark synchronization", () => {
     const folder = f.root.children![0];
     const bookmark = folder.children![0];
 
-    await (f.sync as any).removeWorkspace("a", false, ["s"]);
+    await f.sync.removeWorkspace("a", false, ["s"]);
     expect(f.nodes.has(folder.id)).toBe(true);
     expect(f.nodes.has(bookmark.id)).toBe(true);
 
