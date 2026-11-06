@@ -1516,9 +1516,19 @@ export default function App() {
                 />
               </label>
               <ColorPicker initialColor={editor.id ? editorWorkspace.color : "blue"} />
-              <button className="primary" disabled={busy}>
-                {t("save")}
-              </button>
+              <div className="form-actions">
+                {!editor.id && (
+                  <button
+                    type="button"
+                    onClick={() => setEditor({ kind: "bookmarkWorkspaceRestore" })}
+                  >
+                    {t("createFromBookmarks")}
+                  </button>
+                )}
+                <button className="primary" disabled={busy}>
+                  {t("save")}
+                </button>
+              </div>
             </form>
           )}
           {editor.kind === "shortcut" && (
@@ -1563,6 +1573,7 @@ export default function App() {
                   type: "WORKSPACE_REMOVE",
                   id: editor.id,
                   closeTabs: data.get("closeTabs") === "on",
+                  deleteBookmarks: data.get("deleteBookmarks") === "on",
                 }))
               }
             >
@@ -1571,6 +1582,10 @@ export default function App() {
               <label className="check">
                 <input type="checkbox" name="closeTabs" />
                 {t("closeAssociatedTabs")}
+              </label>
+              <label className="check">
+                <input type="checkbox" name="deleteBookmarks" />
+                {t("deleteWorkspaceBookmarks")}
               </label>
               <button className="danger-button" disabled={busy}>
                 {t("delete")}

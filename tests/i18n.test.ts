@@ -19,4 +19,11 @@ describe("i18n 文案", () => {
     expect(t("zh", "viewPrivacyPolicy")).toBe("查看隐私政策");
     expect(t("en", "viewPrivacyPolicy")).toBe("View privacy policy");
   });
+
+  it("包含删除书签与从书签新建工作区文案", () => {
+    expect(t("zh", "deleteWorkspaceBookmarks")).toBe("同时删除关联的书签及文件夹");
+    expect(t("en", "deleteWorkspaceBookmarks")).toBe("Also delete linked bookmarks and folder");
+    expect(t("zh", "createFromBookmarks")).toBe("从书签中新建...");
+    expect(t("en", "createFromBookmarks")).toBe("Create from bookmarks...");
+  });
 });
