@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { useI18n } from "../i18n/context";
 
 export interface ToastData {
   id: string;
@@ -9,6 +11,7 @@ export interface ToastData {
 }
 
 export function Toast({ toast, onClose }: { toast: ToastData; onClose: () => void }) {
+  const { t } = useI18n();
   const [isLeaving, setIsLeaving] = useState(false);
   const duration = toast.duration ?? 5000;
   const remainingRef = useRef(duration);
@@ -62,18 +65,29 @@ export function Toast({ toast, onClose }: { toast: ToastData; onClose: () => voi
         onMouseLeave={startTimer}
       >
         <span className="toast-message">{toast.message}</span>
-        {toast.actionLabel && toast.onAction && (
+        <div className="toast-actions">
+          {toast.actionLabel && toast.onAction && (
+            <button
+              type="button"
+              className="toast-action"
+              onClick={async () => {
+                handleClose();
+                await toast.onAction?.();
+              }}
+            >
+              {toast.actionLabel}
+            </button>
+          )}
           <button
             type="button"
-            className="toast-action"
-            onClick={async () => {
-              handleClose();
-              await toast.onAction?.();
-            }}
+            className="toast-close"
+            aria-label={t("close")}
+            title={t("close")}
+            onClick={handleClose}
           >
-            {toast.actionLabel}
+            <X size={14} aria-hidden="true" />
           </button>
-        )}
+        </div>
       </div>
     </div>
   );
