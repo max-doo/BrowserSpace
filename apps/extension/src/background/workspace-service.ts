@@ -373,7 +373,7 @@ export class WorkspaceService {
     if (!["http:", "https:", "file:", "chrome:", "about:"].includes(new URL(url).protocol))
       throw new Error("分组包含无法恢复的页面，请先移出该页面再关闭分组");
   }
-  async closeWorkspace(windowId: number, workspaceId: string, view: View) {
+  async closeWorkspace(windowId: number, workspaceId: string, view: View, clearPages = false) {
     const tabs = view.tabs.filter((tab) => tab.workspaceId === workspaceId);
     if (!tabs.length) return view;
     for (const tab of tabs) this.checkRestoreUrl(tab.url);
@@ -390,23 +390,35 @@ export class WorkspaceService {
       ...(tab.shortcutId ? { shortcutId: tab.shortcutId, shortcutUrl: view.config.shortcuts.find((item) => item.id === tab.shortcutId)?.url } : {}),
     }));
     // 先完成持久化再关标签，存储失败时绝不关闭页面。
-    await this.api.storage.local.set({ savedTabs: [...previous, ...captured], closedGroups: session.closedGroups });
+    let savedTabs = [...previous, ...captured];
+    await this.api.storage.local.set({ savedTabs, closedGroups: session.closedGroups });
     await this.api.storage.session.set({ runtime: session });
-    try {
-      await this.api.tabs.remove(tabs.map((tab) => tab.id));
-    } catch (error) {
-      // Chrome 可能只关闭了部分标签；只保留确实已关闭的条目供恢复。
-      const remaining = await this.api.tabs.query({ windowId }).catch(() => undefined);
-      if (remaining) await this.api.storage.local.set({ savedTabs: [
-        ...previous,
-        ...captured.filter((_tab, i) => !remaining.some((tab) => tab.id === fresh[i].id)),
-      ] });
-      throw error;
+    // 批量移除遇到无效 ID 会中断，独立请求保证其他页面仍有机会关闭。
+    const current = new Map((await this.api.tabs.query({ windowId })).map((tab) => [tab.id, tab.groupId]));
+    const targets = tabs.filter((tab) => current.get(tab.id) === tab.groupId);
+    const results = await Promise.allSettled(targets.map((tab) => this.api.tabs.remove(tab.id)));
+    const remaining = await this.api.tabs.query({});
+    const openIds = new Set(remaining.map((tab) => tab.id));
+    // 仍在浏览器中的页面（包括操作期间移出的页面）无需恢复。
+    if (fresh.some((tab) => openIds.has(tab.id))) {
+      savedTabs = [...previous, ...captured.filter((_tab, i) => !openIds.has(fresh[i].id))];
+      await this.api.storage.local.set({ savedTabs });
+    }
+    if (clearPages) {
+      // 固定入口及其关联记录保留；普通页面的历史记录从侧边栏清除。
+      savedTabs = savedTabs.filter((saved) => saved.workspaceId !== workspaceId ||
+        view.config.shortcuts.some((shortcut) => shortcut.workspaceId === workspaceId &&
+          shortcut.id === saved.shortcutId && shortcut.url === saved.shortcutUrl));
+      await this.api.storage.local.set({ savedTabs });
+    }
+    const groupIds = new Set(tabs.map((tab) => tab.groupId));
+    const windowTabs = remaining.filter((tab) => tab.windowId === windowId);
+    if (windowTabs.some((tab) => groupIds.has(tab.groupId))) {
+      const failure = results.find((result) => result.status === "rejected");
+      throw failure?.reason ?? new Error("分组仍有标签页打开，请重试");
     }
     // 窗口内的最后一组关闭时，窗口本身也可能关闭。
-    if (tabs.length === view.tabs.length)
-      return { ...view, tabs: [], savedTabs: [...previous, ...captured] };
-    return this.view(windowId);
+    return windowTabs.length ? this.view(windowId) : { ...view, tabs: [], savedTabs };
   }
   private async tryRestoreGroup(windowId: number, workspaceId: string) {
     const groups = await this.api.tabGroups.query({ windowId });
@@ -781,7 +793,7 @@ export class WorkspaceService {
       }
       case "WORKSPACE_CLOSE":
         requireWorkspace(action.id);
-        return this.closeWorkspace(windowId, action.id, view);
+        return this.closeWorkspace(windowId, action.id, view, config.settings.clearPagesOnGroupClose);
       case "WORKSPACE_HIDE": {
         requireWorkspace(action.id);
         const visible = config.workspaces.filter((w) => !w.hidden);

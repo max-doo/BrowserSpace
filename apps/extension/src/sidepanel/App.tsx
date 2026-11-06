@@ -674,7 +674,6 @@ export default function App() {
               </button>
               <button
                 disabled={busy || !view.tabs.some((tab) => tab.workspaceId === workspace.id)}
-                title={t("closeGroupTitle")}
                 onClick={() => void act({ type: "WORKSPACE_CLOSE", id: workspace.id })}
               >
                 {t("closeGroup")}
@@ -1407,14 +1406,14 @@ export default function App() {
               : editor.kind === "shortcut"
                 ? editor.item ? t("editPinnedPage") : t("addPinnedPage")
                 : editor.kind === "delete"
-                  ? t("deleteWorkspace")
-                  : editor.kind === "settings"
-                    ? t("settings")
-                    : editor.kind === "logs"
-                        ? editor.name
-                        : editor.config
-                          ? t("editApp")
-                          : t("addLocalApp")
+                    ? t("deleteWorkspace")
+                    : editor.kind === "settings"
+                      ? t("settings")
+                      : editor.kind === "logs"
+                          ? editor.name
+                          : editor.config
+                            ? t("editApp")
+                            : t("addLocalApp")
           }
           close={close}
         >
@@ -1521,6 +1520,27 @@ export default function App() {
                   />
                   {t("autoGroup")}
                 </label>
+              </div>
+              <div className="settings-section">
+                <h3 id="close-group-default">{t("closeGroupDefault")}</h3>
+                <select
+                  aria-labelledby="close-group-default"
+                  disabled={busy}
+                  value={view.config.settings.clearPagesOnGroupClose ? "clear" : "keep"}
+                  onChange={(e) =>
+                    void act({
+                      type: "SETTINGS",
+                      settings: {
+                        ...view.config.settings,
+                        clearPagesOnGroupClose: e.target.value === "clear",
+                      },
+                    })
+                  }
+                >
+                  <option value="keep">{t("closeGroupKeepPages")}</option>
+                  <option value="clear">{t("closeGroupClearPages")}</option>
+                </select>
+                <p>{t("closeGroupExplanation")}</p>
               </div>
               <div className="settings-section">
                 <h3>{t("shortcutsSettings")}</h3>

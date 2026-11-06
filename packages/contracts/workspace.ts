@@ -34,6 +34,8 @@ export type AppLink = {
 export type Language = "auto" | "zh" | "en";
 export type Settings = {
   autoGroup: boolean;
+  closeGroupTabs?: boolean;
+  clearPagesOnGroupClose?: boolean;
   language?: Language;
 };
 export type Config = {
@@ -257,6 +259,12 @@ export function validateConfig(value: unknown): Config {
     apps,
     settings: {
       autoGroup: c.settings?.autoGroup === true,
+      ...(typeof c.settings?.clearPagesOnGroupClose === "boolean"
+        ? { clearPagesOnGroupClose: c.settings.clearPagesOnGroupClose }
+        : {}),
+      ...(typeof c.settings?.closeGroupTabs === "boolean"
+        ? { closeGroupTabs: c.settings.closeGroupTabs }
+        : {}),
       ...(c.settings?.language === "zh" || c.settings?.language === "en" || c.settings?.language === "auto"
         ? { language: c.settings.language }
         : {}),
@@ -322,8 +330,9 @@ export function isAction(input: unknown): input is Action {
       );
     case "WORKSPACE_REMOVE":
       return str("id") && typeof a.closeTabs === "boolean";
-    case "WORKSPACE_ACTIVATE":
     case "WORKSPACE_CLOSE":
+      return str("id");
+    case "WORKSPACE_ACTIVATE":
     case "WORKSPACE_HIDE":
     case "WORKSPACE_RECREATE":
     case "SHORTCUT_REMOVE":
@@ -381,6 +390,8 @@ export function isAction(input: unknown): input is Action {
         s &&
         typeof s === "object" &&
         typeof s.autoGroup === "boolean" &&
+        (s.closeGroupTabs === undefined || typeof s.closeGroupTabs === "boolean") &&
+        (s.clearPagesOnGroupClose === undefined || typeof s.clearPagesOnGroupClose === "boolean") &&
         (s.language === undefined || s.language === "auto" || s.language === "zh" || s.language === "en"),
       );
     }

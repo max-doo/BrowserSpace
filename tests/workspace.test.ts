@@ -108,9 +108,11 @@ function fixture() {
         return tab.groupId;
       },
       ungroup: async (ids: number | number[]) => {
-        tabs
-          .filter((t) => (Array.isArray(ids) ? ids : [ids]).includes(t.id))
-          .forEach((t) => (t.groupId = -1));
+        const affected = tabs.filter((t) => (Array.isArray(ids) ? ids : [ids]).includes(t.id));
+        const groupIds = affected.map((tab) => tab.groupId);
+        affected.forEach((tab) => (tab.groupId = -1));
+        for (let i = groups.length - 1; i >= 0; i--)
+          if (groupIds.includes(groups[i].id) && !tabs.some((tab) => tab.groupId === groups[i].id)) groups.splice(i, 1);
       },
       remove: async (ids: number | number[]) => {
         const values = Array.isArray(ids) ? ids : [ids];
@@ -1020,6 +1022,81 @@ describe("关闭分组后的安全恢复", () => {
     const repeated = await f.service.execute(action, 1);
     expect(repeated.tabs.map((tab) => tab.id)).toEqual(first.tabs.map((tab) => tab.id));
     expect(repeated.savedTabs).toHaveLength(1);
+  });
+
+  it.each([false, true] as const)("关闭分组按设置处理普通页面（清空：%s）", async (clearPagesOnGroupClose) => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    const pinned = await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: id, name: "固定", url: "https://pinned.example/" }, 1);
+    const tab = await f.api.tabs.create({ windowId: 1, url: "https://second.example/", active: false });
+    await f.service.add(1, id, tab.id);
+    const group = structuredClone(f.groups.find((item) => item.id === tab.groupId)!);
+    const settings = { autoGroup: true, clearPagesOnGroupClose };
+    await f.service.execute({ type: "SETTINGS", settings }, 1);
+    const service = new WorkspaceService(f.api as unknown as typeof chrome);
+    const view = await service.execute({ type: "WORKSPACE_CLOSE", id }, 1);
+    await service.removeGroup(group as chrome.tabGroups.TabGroup);
+    expect(view.config.settings).toEqual(settings);
+    expect(view.tabs).toEqual([]);
+    expect(view.config.shortcuts).toEqual(pinned.config.shortcuts);
+    expect((await service.savedTabs()).map((item) => item.url)).toEqual(
+      clearPagesOnGroupClose ? [] : ["https://example.org/", tab.url],
+    );
+  });
+
+  it("清空模式删除已有的普通页面记录并保留固定入口记录", async () => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    const pinned = await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: id, name: "固定", url: "https://example.org/" }, 1);
+    await f.service.execute({ type: "WORKSPACE_CLOSE", id }, 1);
+    const before = await f.service.savedTabs();
+    expect(before).toHaveLength(1);
+    const tab = await f.api.tabs.create({ windowId: 1, url: "https://new.example/", active: false });
+    await f.service.add(1, id, tab.id);
+    await f.service.execute({ type: "SETTINGS", settings: { autoGroup: true, clearPagesOnGroupClose: true } }, 1);
+    const closed = await f.service.execute({ type: "WORKSPACE_CLOSE", id }, 1);
+    expect(closed.config.shortcuts).toEqual(pinned.config.shortcuts);
+    expect(workspaceRows(closed.tabs, closed.config.shortcuts, closed.savedTabs, closed.config.apps, id))
+      .toEqual([{ kind: "page", shortcut: pinned.config.shortcuts[0], tab: undefined }]);
+  });
+
+  it("关闭分组时已消失的标签不会中断其他标签的关闭", async () => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    const missing = await f.api.tabs.create({ windowId: 1, url: "https://missing.example/", active: false });
+    const last = await f.api.tabs.create({ windowId: 1, url: "https://last.example/", active: false });
+    await f.service.add(1, id, missing.id);
+    await f.service.add(1, id, last.id);
+    const remove = f.api.tabs.remove;
+    vi.spyOn(f.api.tabs, "remove").mockImplementation(async (ids) => {
+      for (const tabId of Array.isArray(ids) ? ids : [ids]) {
+        await remove(tabId);
+        if (tabId === missing.id) throw new Error(`No tab with id: ${tabId}`);
+      }
+    });
+    const closed = await f.service.execute({ type: "WORKSPACE_CLOSE", id }, 1);
+    expect(closed.tabs).toEqual([]);
+    expect(closed.savedTabs.map((item) => item.url)).toEqual(["https://example.org/", missing.url, last.url]);
+    expect(f.tabs.map((item) => item.id)).toEqual([2]);
+  });
+
+  it("关闭失败时只归档已关闭的标签，重试后不重复归档", async () => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.add(1, id, 1);
+    const tab = await f.api.tabs.create({ windowId: 1, url: "https://second.example/", active: false });
+    await f.service.add(1, id, tab.id);
+    const remove = f.api.tabs.remove;
+    const spy = vi.spyOn(f.api.tabs, "remove").mockImplementation(async (ids) => {
+      if (ids === 1) throw new Error("Could not close tab");
+      await remove(ids);
+    });
+    const action = { type: "WORKSPACE_CLOSE", id } as const;
+    await expect(f.service.execute(action, 1)).rejects.toThrow("Could not close tab");
+    expect((await f.service.savedTabs()).map((item) => item.url)).toEqual([tab.url]);
+    expect((await f.service.view(1)).tabs.map((item) => item.id)).toEqual([1]);
+    spy.mockRestore();
+    const closed = await f.service.execute(action, 1);
+    expect(closed.savedTabs.map((item) => item.url)).toEqual([tab.url, "https://example.org/"]);
   });
 
   it("点击闲置固定入口重建时只打开该入口，原有归档全部保留", async () => {
