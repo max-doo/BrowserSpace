@@ -13,6 +13,7 @@ import {
 import { AppWindow, ChevronDown, ChevronRight, LayoutGrid, List, Plus, Search } from "lucide-react";
 import {
   colors,
+  pickRandomColor,
   type Action,
   type AppConfig,
   type AppInfo,
@@ -278,10 +279,10 @@ export default function App() {
   const t = useCallback((key: TranslationKey, params?: Record<string, string | number>) => translate(lang, key, params), [lang]);
   const [showApps, setShowApps] = useState(false);
   const [privacyAcked, setPrivacyAcked] = useState(
-    () => localStorage.getItem("tabspace-privacy-ack-v1") === "1",
+    () => localStorage.getItem("browserspace-privacy-ack-v1") === "1" || localStorage.getItem("tabspace-privacy-ack-v1") === "1",
   );
   const acknowledgePrivacy = useCallback(() => {
-    localStorage.setItem("tabspace-privacy-ack-v1", "1");
+    localStorage.setItem("browserspace-privacy-ack-v1", "1");
     setPrivacyAcked(true);
   }, []);
   const [searchQuery, setSearchQuery] = useState("");
@@ -602,19 +603,15 @@ export default function App() {
   };
   async function appAction(app: AppInfo, method: "APP_START" | "APP_STOP", workspaceId?: string) {
     if (starting.includes(app.appId) || !view) return;
-    const target = workspaceId ?? view.activeId;
     setStarting((prev) => [...prev, app.appId]);
     setError("");
     try {
-      // 每个窗口复用同一个应用页面，从工作区启动时将它放进该组。
-      if (method === "APP_START" && !view.config.apps.some((link) => link.appId === app.appId && link.workspaceId === target)) {
-        await send({ type: "APP_LINK", appId: app.appId, workspaceId: target });
-      }
+      // 只有从工作区（Dock）启动时才带工作区并放进该组；全局应用列表启动不得隐式新增工作区关联。
       await send({
         type: "NATIVE",
         method,
         appId: app.appId,
-        ...(method === "APP_START" ? { workspaceId: target, openInWorkspace: Boolean(workspaceId) } : {}),
+        ...(method === "APP_START" && workspaceId ? { workspaceId, openInWorkspace: true } : {}),
       });
       await loadApps();
       await refresh();
@@ -658,26 +655,21 @@ export default function App() {
     const id = view?.activeId;
     if (id && previousActive.current !== id) {
       previousActive.current = id;
-      setCollapsed((items) => items.filter((item) => item !== id));
+      const allWsIds = view?.config.workspaces.map((w) => w.id) ?? [];
+      setCollapsed(allWsIds.filter((item) => item !== id));
     }
-  }, [view?.activeId]);
+  }, [view?.activeId, view?.config.workspaces]);
   const applySmartCollapse = useCallback((currentView?: View) => {
     const v = currentView ?? view;
     if (!v) return;
     const hasRunningApps = v.tabs.some((t) => Boolean(t.appId));
     setAppsCollapsed(!hasRunningApps);
 
-    const hasAnyTabs = v.tabs.some((t) => Boolean(t.workspaceId));
     const activeWsId = v.tabs.find((t) => t.active)?.workspaceId ?? v.activeId;
 
     const inactiveWorkspaceIds = v.config.workspaces
       .filter((w) => !w.hidden)
-      .filter((w) => {
-        const hasTabs = v.tabs.some((t) => t.workspaceId === w.id);
-        if (hasTabs) return false;
-        if (!hasAnyTabs && w.id === activeWsId) return false;
-        return true;
-      })
+      .filter((w) => w.id !== activeWsId)
       .map((w) => w.id);
 
     setCollapsed(inactiveWorkspaceIds);
@@ -708,6 +700,20 @@ export default function App() {
   const toggleWorkspace = (workspaceId: string) => {
     setCollapsed((items) => items.includes(workspaceId) ? items.filter((id) => id !== workspaceId) : [...items, workspaceId]);
   };
+  const handleGroupToggle = (workspaceId: string) => {
+    const isCurrent = workspaceId === currentWorkspaceId;
+    const isOpen = isWorkspaceOpen(workspaceId);
+    if (isCurrent && isOpen) {
+      toggleWorkspace(workspaceId);
+    } else {
+      const allOtherIds = view.config.workspaces
+        .filter((w) => w.id !== workspaceId)
+        .map((w) => w.id);
+      setCollapsed(allOtherIds);
+      void act({ type: "WORKSPACE_ACTIVATE", id: workspaceId });
+    }
+  };
+  const currentWorkspace = view.config.workspaces.find((w) => w.id === currentWorkspaceId) || workspace;
   const workspaceMenuItems = (workspace: Workspace) => (
             <>
               <button
@@ -716,13 +722,6 @@ export default function App() {
                 }
               >
                 {t("editWorkspace")}
-              </button>
-              <button
-                onClick={() =>
-                  void act({ type: "WORKSPACE_RESTORE", id: workspace.id })
-                }
-              >
-                {t("openAllShortcuts")}
               </button>
               <button
                 disabled={busy || !view.tabs.some((tab) => tab.workspaceId === workspace.id)}
@@ -1030,7 +1029,12 @@ export default function App() {
                 <button
                   className="row-main"
                   title={tabItem.url}
-                  onClick={() => void act({ type: "TAB_FOCUS", tabId: tabItem.id })}
+                  onClick={() => {
+                    if (workspace.id !== view.activeId) {
+                      void act({ type: "WORKSPACE_ACTIVATE", id: workspace.id });
+                    }
+                    void act({ type: "TAB_FOCUS", tabId: tabItem.id });
+                  }}
                 >
                   <span className="row-icon">
                     <TabIcon
@@ -1195,6 +1199,7 @@ export default function App() {
   const editorWorkspace = view.config.workspaces.find((w) =>
     (editor?.kind === "workspace" || editor?.kind === "delete") && w.id === editor.id,
   ) || workspace;
+  const newWorkspaceColor = pickRandomColor(view.config.workspaces.map((w) => w.color));
   const text = (data: FormData, key: string) => String(data.get(key) || "");
   const download = () => {
     const url = URL.createObjectURL(
@@ -1210,7 +1215,7 @@ export default function App() {
   };
   return (
     <I18nProvider languageSetting={view.config.settings.language}>
-      <div className="panel" data-active-color={workspace?.color || "blue"} data-apps-view={grouped ? isAppActive : showApps}>
+      <div className="panel" data-active-color={(grouped ? currentWorkspace?.color : workspace?.color) || "blue"} data-apps-view={grouped ? isAppActive : showApps}>
       {contextMenu && (() => {
         const target = contextMenu.target;
         const items = target.kind === "workspace"
@@ -1314,8 +1319,14 @@ export default function App() {
                 const rect = event.currentTarget.getBoundingClientRect();
                 dropInWorkspace(event, item.id, event.clientY > rect.top + rect.height / 2);
               }}>
-              <div className="group-heading" draggable onDragStart={(event) => { event.dataTransfer.setData("workspace", item.id); setDraggingWorkspace(item.id); }} onDragEnd={() => { setDraggingWorkspace(undefined); setDropPosition(undefined); }}>
-                <button className="group-toggle" aria-expanded={isOpen} onClick={() => toggleWorkspace(item.id)}>
+              <div
+                className="group-heading"
+                draggable
+                onDragStart={(event) => { event.dataTransfer.setData("workspace", item.id); setDraggingWorkspace(item.id); }}
+                onDragEnd={() => { setDraggingWorkspace(undefined); setDropPosition(undefined); }}
+                onContextMenu={(event) => openContextMenu(event, { kind: "workspace", id: item.id })}
+              >
+                <button className="group-toggle" aria-expanded={isOpen} onClick={() => handleGroupToggle(item.id)}>
                   {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                   <span className="workspace-tag">
                     <span className={`dot ${item.color}${hasTabs ? "" : " is-inactive"}`} />
@@ -1515,7 +1526,7 @@ export default function App() {
                   defaultValue={editor.id ? editorWorkspace.name : ""}
                 />
               </label>
-              <ColorPicker initialColor={editor.id ? editorWorkspace.color : "blue"} />
+              <ColorPicker initialColor={editor.id ? editorWorkspace.color : newWorkspaceColor} />
               <div className="form-actions">
                 {!editor.id && (
                   <button
@@ -1618,7 +1629,7 @@ export default function App() {
                 <select
                   aria-labelledby="close-group-default"
                   disabled={busy}
-                  value={view.config.settings.clearPagesOnGroupClose ? "clear" : "keep"}
+                  value={view.config.settings.clearPagesOnGroupClose !== false ? "clear" : "keep"}
                   onChange={(e) =>
                     void act({
                       type: "SETTINGS",
@@ -1629,8 +1640,8 @@ export default function App() {
                     })
                   }
                 >
-                  <option value="keep">{t("closeGroupKeepPages")}</option>
                   <option value="clear">{t("closeGroupClearPages")}</option>
+                  <option value="keep">{t("closeGroupKeepPages")}</option>
                 </select>
                 <p>{t("closeGroupExplanation")}</p>
               </div>
@@ -1715,7 +1726,7 @@ export default function App() {
                   config={editor.config}
                   busy={busy}
                   workspaces={view.config.workspaces.map((w) => ({ id: w.id, name: w.name }))}
-                  workspaceId={editor.workspaceId ?? workspace.id}
+                  workspaceId={editor.workspaceId ?? currentWorkspaceId ?? workspace.id}
                   save={async (config, workspaceId) => {
                     setBusy(true);
                     setFormError("");

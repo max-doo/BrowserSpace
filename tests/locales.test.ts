@@ -43,7 +43,7 @@ describe("manifest 本地化", () => {
   });
 
   it("扩展名称与侧栏标题、语言包和隐私政策保持一致", () => {
-    const name = "TabSpace – Browser Workspaces";
+    const name = "BrowserSpace - Your browser workspace, always by your side";
     expect(manifest.name).toBe(name);
     expect(name.length).toBeLessThanOrEqual(75);
     expect(readFileSync("apps/extension/sidepanel.html", "utf8")).toContain(

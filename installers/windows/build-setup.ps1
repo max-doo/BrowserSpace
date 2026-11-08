@@ -17,7 +17,7 @@ try {
 
   $manifest = Get-Content -LiteralPath 'dist/extension/manifest.json' -Raw | ConvertFrom-Json
   if ($manifest.key) { throw 'The GitHub setup requires a path-based unpacked extension ID.' }
-  $output = Join-Path $projectRoot "dist\TabSpace-$($manifest.version)-windows-x64-setup.exe"
+  $output = Join-Path $projectRoot "dist\BrowserSpace-$($manifest.version)-windows-x64-setup.exe"
   & $compiler /WX /INPUTCHARSET UTF8 "/DSETUP_OUTPUT=$output" (Join-Path $PSScriptRoot 'setup.nsi')
   if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed.' }
   Get-Item -LiteralPath $output

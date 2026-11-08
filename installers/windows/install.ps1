@@ -30,7 +30,13 @@ if ($HostBinary) {
   }
 }
 if (-not (Test-Path -LiteralPath $sourceBinary)) { throw '缺少 Native Host 可执行程序' }
-$installRoot = Join-Path $env:LOCALAPPDATA 'TabSpace'
+$installRoot = Join-Path $env:LOCALAPPDATA 'BrowserSpace'
+$legacyRoot = Join-Path $env:LOCALAPPDATA 'TabSpace'
+if ((Test-Path -LiteralPath $legacyRoot) -and -not (Test-Path -LiteralPath (Join-Path $installRoot 'apps.json'))) {
+  if (Test-Path -LiteralPath (Join-Path $legacyRoot 'apps.json')) {
+    Copy-Item -LiteralPath (Join-Path $legacyRoot 'apps.json') -Destination (Join-Path $installRoot 'apps.json') -Force
+  }
+}
 New-Item -ItemType Directory -Path $installRoot -Force | Out-Null
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 & icacls.exe $installRoot '/inheritance:r' '/grant:r' "*${identity}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
@@ -61,7 +67,7 @@ if (-not $originList.Contains($origin)) { $originList.Add($origin) }
 Start-Sleep -Milliseconds 150
 & $targetBinary --initialize
 if ($LASTEXITCODE -ne 0) { throw 'Native Host initialization failed.' }
-$manifest = @{name='dev.workspace.local_host';description='TabSpace Native Host';path=$targetBinary;type='stdio';allowed_origins=$origins}
+$manifest = @{name='dev.workspace.local_host';description='BrowserSpace Native Host';path=$targetBinary;type='stdio';allowed_origins=$origins}
 $manifestPath = Join-Path $installRoot 'native-host.json'
 [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 5), [System.Text.UTF8Encoding]::new($false))
 $registryPath = 'HKCU:\Software\Google\Chrome\NativeMessagingHosts\dev.workspace.local_host'

@@ -1,5 +1,5 @@
 import type { Config, Shortcut, Workspace } from "../../../../packages/contracts/workspace";
-import { validUrl, validateConfig } from "../../../../packages/contracts/workspace";
+import { allocateRandomColors, validUrl, validateConfig } from "../../../../packages/contracts/workspace";
 
 type Links = { root?: string; folders: Record<string, string>; bookmarks: Record<string, string>; managedFolders?: Record<string, string> };
 
@@ -73,12 +73,14 @@ export class BookmarkSync {
     if (config.workspaces.length + idsToRestore.length > 100) throw new Error("工作区数量已达上限");
     const activeFolders = new Set(config.workspaces.map((w) => links.folders[w.id]).filter(Boolean));
     const activeBookmarks = new Set(config.shortcuts.map((s) => links.bookmarks[s.id]).filter(Boolean));
-    for (const id of idsToRestore) {
+    const assignedColors = allocateRandomColors(idsToRestore.length, config.workspaces.map((w) => w.color));
+    for (let i = 0; i < idsToRestore.length; i++) {
+      const id = idsToRestore[i];
       const folder = nodes.get(id);
       if (!folder || folder.url || folder.parentId === undefined || folder.parentId === root?.id || folder.unmodifiable)
         throw new Error("书签文件夹不存在或不可修改，请刷新后重试");
       if (activeFolders.has(folder.id)) throw new Error("所选文件夹已关联工作区，请刷新后重试");
-      const workspace: Workspace = { id: crypto.randomUUID(), name: folder.title.trim().slice(0, 60) || "未命名工作区", color: "blue", createdAt: new Date().toISOString() };
+      const workspace: Workspace = { id: crypto.randomUUID(), name: folder.title.trim().slice(0, 60) || "未命名工作区", color: assignedColors[i], createdAt: new Date().toISOString() };
       const urls = new Set<string>();
       for (const node of folder.children ?? []) {
         if (!node.url || activeBookmarks.has(node.id)) continue;

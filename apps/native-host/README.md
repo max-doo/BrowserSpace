@@ -13,4 +13,4 @@ Native Gateway 以 Windows 命名互斥启动唯一管理进程，管理进程�
 
 停止校验 PID、创建时间、可执行路径、Job 归属；监听身份通过 TCP owner 表核验。不会按端口、进程名或未经验证的 PID 结束外部进程。没有验证身份时拒绝停止。
 
-CLI：`--initialize` 初始化空注册表；`--shutdown` 关闭管理进程但保留应用；`--call` 供本机协议诊断；正常 Native 调用的首参数必须是允许的扩展来源。应用配置默认位于 `%LOCALAPPDATA%\TabSpace\apps.json`（兼容旧路径 `%LOCALAPPDATA%\WorkspaceLocalApps\apps.json`），原始日志包含项目输出，需按本机敏感数据对待。
+CLI：`--initialize` 初始化空注册表；`--shutdown` 关闭管理进程但保留应用；`--call` 供本机协议诊断；正常 Native 调用的首参数必须是允许的扩展来源。应用配置默认位于 `%LOCALAPPDATA%\BrowserSpace\apps.json`（兼容旧路径 `%LOCALAPPDATA%\TabSpace\apps.json` 与 `%LOCALAPPDATA%\WorkspaceLocalApps\apps.json`），原始日志包含项目输出，需按本机敏感数据对待。

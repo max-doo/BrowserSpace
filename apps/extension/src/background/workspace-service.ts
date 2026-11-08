@@ -64,6 +64,58 @@ export class WorkspaceService {
     }
     return false;
   }
+  async tabClosed(tabId: number, windowId: number) {
+    if (!this.api.storage?.local || !this.api.storage?.session) return;
+    const config = await this.config();
+    const session = await this.session();
+    const local = await this.api.storage.local.get("groupSnapshots");
+    const snapshots = (local.groupSnapshots || []) as GroupSnapshot[];
+    const snapshot = snapshots.find((s) => s.idsValid && s.windowId === windowId && s.tabs.some((t) => t.id === tabId));
+    if (snapshot) {
+      const remaining = await this.api.tabs.query({ windowId });
+      const remainingInGroup = remaining.filter((t) => t.groupId === snapshot.groupId && t.id !== tabId);
+      if (remainingInGroup.length > 0) {
+        snapshot.tabs = snapshot.tabs.filter((t) => t.id !== tabId);
+        await this.api.storage.local.set({ groupSnapshots: snapshots });
+        return;
+      }
+      const key = `${windowId}:${snapshot.workspaceId}`;
+      const initiatedBySidebar = session.closedGroups[key]?.groupId === snapshot.groupId && session.closedGroups[key]?.eligible === false;
+      const workspace = config.workspaces.find((w) => w.id === snapshot.workspaceId);
+      const isSingleTabClose = snapshot.tabs.length <= 1;
+      const clearPages = workspace?.hidden ? false : (isSingleTabClose || config.settings.clearPagesOnGroupClose !== false);
+      if (!initiatedBySidebar && clearPages) {
+        // 浏览器中最后一页被手动关闭会移除 Chrome 分组，单页关闭不应被当作整组归档。
+        session.closedGroups[key] = {
+          workspaceId: snapshot.workspaceId,
+          windowId,
+          groupId: snapshot.groupId,
+          urls: [],
+          closedAt: Date.now(),
+          eligible: false,
+        };
+        const currentSaved = await this.savedTabs();
+        const savedTabs = currentSaved.filter((saved) => saved.workspaceId !== snapshot.workspaceId);
+        await this.api.storage.local.set({ savedTabs, closedGroups: session.closedGroups });
+        await this.api.storage.session.set({ runtime: session });
+      }
+      return;
+    }
+    // 若 Chrome 先触发了 tabGroups.onRemoved（removeGroup 已先执行并移除了 groupSnapshots），
+    // 检查当前窗口刚刚生成的单页关闭记录并清理因此产生的归档残留。
+    for (const [key, closed] of Object.entries(session.closedGroups)) {
+      if (closed.windowId === windowId && closed.urls.length <= 1 && Math.abs(Date.now() - closed.closedAt) < 5000) {
+        const workspace = config.workspaces.find((w) => w.id === closed.workspaceId);
+        if (!workspace?.hidden) {
+          delete session.closedGroups[key];
+          const currentSaved = await this.savedTabs();
+          const savedTabs = currentSaved.filter((saved) => saved.workspaceId !== closed.workspaceId);
+          await this.api.storage.local.set({ savedTabs, closedGroups: session.closedGroups });
+          await this.api.storage.session.set({ runtime: session });
+        }
+      }
+    }
+  }
   async invalidateGroupIds() {
     const snapshots = ((await this.api.storage.local.get("groupSnapshots")).groupSnapshots || []) as GroupSnapshot[];
     await this.api.storage.local.set({ groupSnapshots: snapshots.map((s) => ({ ...s, idsValid: false })) });
@@ -87,22 +139,37 @@ export class WorkspaceService {
     const modified = session.bindings.some((b) => b.groupId === group.id) ||
       snapshots.some((s) => s.groupId === group.id);
     const snapshot = snapshots.find((s) => s.idsValid && s.groupId === group.id && s.windowId === group.windowId);
+    const binding = session.bindings.find((b) => b.groupId === group.id && b.windowId === group.windowId);
+    const workspaceId = snapshot?.workspaceId ?? binding?.workspaceId;
     let savedTabs: SavedTab[] | undefined;
-    if (snapshot) {
-      const key = `${group.windowId}:${snapshot.workspaceId}`;
+    if (workspaceId) {
+      const key = `${group.windowId}:${workspaceId}`;
       const remaining = await this.api.tabs.query({});
-      // 侧栏逐页关闭与浏览器原生整组关闭不是同一个会话恢复路径。
-      if (session.closedGroups[key]?.groupId !== group.id || session.closedGroups[key]?.eligible !== false)
-        session.closedGroups[key] = { workspaceId: snapshot.workspaceId, windowId: group.windowId,
-          groupId: group.id, urls: snapshot.tabs.map((tab) => tab.url), closedAt,
-          eligible: snapshot.tabs.length > 0 && !remaining.some((tab) => snapshot.tabs.some((old) => old.id === tab.id)) };
-      if (session.closedGroups[key]?.eligible) {
-        for (const [otherKey, closed] of Object.entries(session.closedGroups)) {
-          if (otherKey !== key && closed.workspaceId === snapshot.workspaceId && closed.eligible)
-            delete session.closedGroups[otherKey];
+      const config = await this.config();
+      const workspace = config.workspaces.find((w) => w.id === workspaceId);
+      const isHiddenWorkspace = Boolean(workspace?.hidden);
+      const initiatedBySidebar = session.closedGroups[key]?.groupId === group.id && session.closedGroups[key]?.eligible === false;
+      const clearPages = isHiddenWorkspace ? false : (config.settings.clearPagesOnGroupClose !== false);
+
+      if (!initiatedBySidebar && clearPages) {
+        // 用户从浏览器关闭非隐藏分组：侧边栏中该工作区的所有待恢复标签全部删除，不残留已关闭标签。
+        delete session.closedGroups[key];
+        const currentSaved = await this.savedTabs();
+        savedTabs = currentSaved.filter((saved) => saved.workspaceId !== workspaceId);
+      } else if (snapshot) {
+        // 侧栏逐页关闭与浏览器原生整组关闭不是同一个会话恢复路径。
+        if (session.closedGroups[key]?.groupId !== group.id || session.closedGroups[key]?.eligible !== false)
+          session.closedGroups[key] = { workspaceId: snapshot.workspaceId, windowId: group.windowId,
+            groupId: group.id, urls: snapshot.tabs.map((tab) => tab.url), closedAt,
+            eligible: snapshot.tabs.length > 0 && !remaining.some((tab) => snapshot.tabs.some((old) => old.id === tab.id)) };
+        if (session.closedGroups[key]?.eligible) {
+          for (const [otherKey, closed] of Object.entries(session.closedGroups)) {
+            if (otherKey !== key && closed.workspaceId === snapshot.workspaceId && closed.eligible)
+              delete session.closedGroups[otherKey];
+          }
+          const pages = snapshot.tabs.map((tab) => ({ ...tab, title: tab.title || tab.url, active: tab.active ?? false }));
+          savedTabs = captureNativeArchive(await this.savedTabs(), snapshot.workspaceId, group.windowId, pages, session.opened);
         }
-        const pages = snapshot.tabs.map((tab) => ({ ...tab, title: tab.title || tab.url, active: tab.active ?? false }));
-        savedTabs = captureNativeArchive(await this.savedTabs(), snapshot.workspaceId, group.windowId, pages, session.opened);
       }
     }
     session.bindings = session.bindings.filter((b) => groups.some((g) => g.id === b.groupId))
@@ -320,7 +387,7 @@ export class WorkspaceService {
             favicon: tab.favIconUrl, active: tab.active,
             ...(shortcut ? { shortcutId: shortcut.id, shortcutUrl: shortcut.url } : {}) };
         }),
-    }));
+    })).filter((b) => b.tabs.length > 0);
     await this.api.storage.local.set({ groupSnapshots: [
       ...previous.filter((s) => config.workspaces.some((w) => w.id === s.workspaceId) &&
         !current.some((b) => b.workspaceId === s.workspaceId && b.windowId === s.windowId)),
@@ -647,6 +714,7 @@ export class WorkspaceService {
       color: workspace.color,
     });
     await this.api.storage.session.set({ runtime: session });
+    if (!binding) await this.orderGroups(windowId, config, session);
   }
   async activate(windowId: number, id: string): Promise<number> {
     const view = await this.view(windowId);
@@ -846,7 +914,7 @@ export class WorkspaceService {
       }
       case "WORKSPACE_CLOSE":
         requireWorkspace(action.id);
-        return this.closeWorkspace(windowId, action.id, view, config.settings.clearPagesOnGroupClose);
+        return this.closeWorkspace(windowId, action.id, view, config.settings.clearPagesOnGroupClose !== false);
       case "WORKSPACE_HIDE": {
         requireWorkspace(action.id);
         const visible = config.workspaces.filter((w) => !w.hidden);
@@ -982,6 +1050,8 @@ export class WorkspaceService {
         if (current.windowId !== windowId || current.groupId !== -1)
           throw new Error("标签分组已发生变化，请刷新后重试");
         await this.add(windowId, action.workspaceId, tabId, -1);
+        await this.activate(windowId, action.workspaceId);
+        await this.api.tabs.update(tabId, { active: true });
         break;
       }
       case "TAB_MOVE_WORKSPACE": {

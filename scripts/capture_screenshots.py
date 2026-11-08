@@ -81,9 +81,9 @@ mock_data = {
             }
         ],
         "shortcuts": [
-            {"id": "sc-1", "workspaceId": "ws-dev", "name": "GitHub - tabspace 官方仓库", "url": "https://github.com/org/tabspace"},
+            {"id": "sc-1", "workspaceId": "ws-dev", "name": "GitHub - browserspace 官方仓库", "url": "https://github.com/org/browserspace"},
             {"id": "sc-2", "workspaceId": "ws-dev", "name": "Linear - Sprint 12 看板", "url": "https://linear.app/workspace/sprint-12"},
-            {"id": "sc-3", "workspaceId": "ws-dev", "name": "Figma - UI 设计规范组件库", "url": "https://figma.com/file/tabspace-ui"},
+            {"id": "sc-3", "workspaceId": "ws-dev", "name": "Figma - UI 设计规范组件库", "url": "https://figma.com/file/browserspace-ui"},
             {"id": "sc-4", "workspaceId": "ws-dev", "name": "ChatGPT - 架构与开发助手", "url": "https://chatgpt.com"},
             {"id": "sc-5", "workspaceId": "ws-design", "name": "Notion - 产品交互设计规范", "url": "https://notion.so/workspace-design"},
             {"id": "sc-6", "workspaceId": "ws-design", "name": "Bilibili - 优质设计动效教程", "url": "https://bilibili.com"}
@@ -103,7 +103,7 @@ mock_data = {
         {
             "id": 101,
             "title": "PR #42: Workspace 双向同步与原生绑定 · GitHub",
-            "url": "https://github.com/org/tabspace/pull/42",
+            "url": "https://github.com/org/browserspace/pull/42",
             "favicon": fav_github,
             "active": True,
             "loading": False,
@@ -137,7 +137,7 @@ mock_data = {
         },
         {
             "id": 104,
-            "title": "TabSpace 侧栏热更新开发环境 · Vite",
+            "title": "BrowserSpace 侧栏热更新开发环境 · Vite",
             "url": "http://localhost:5173/sidepanel.html",
             "favicon": fav_vite,
             "active": False,
@@ -174,9 +174,9 @@ mock_data = {
         }
     ],
     "iconSources": {
-        "page:sc-1": {"pageUrl": "https://github.com/org/tabspace", "iconUrl": fav_github, "image": fav_github},
+        "page:sc-1": {"pageUrl": "https://github.com/org/browserspace", "iconUrl": fav_github, "image": fav_github},
         "page:sc-2": {"pageUrl": "https://linear.app/workspace/sprint-12", "iconUrl": fav_linear, "image": fav_linear},
-        "page:sc-3": {"pageUrl": "https://figma.com/file/tabspace-ui", "iconUrl": fav_figma, "image": fav_figma},
+        "page:sc-3": {"pageUrl": "https://figma.com/file/browserspace-ui", "iconUrl": fav_figma, "image": fav_figma},
         "page:sc-4": {"pageUrl": "https://chatgpt.com", "iconUrl": fav_chatgpt, "image": fav_chatgpt},
         "page:sc-5": {"pageUrl": "https://notion.so/workspace-design", "iconUrl": fav_notion, "image": fav_notion},
         "page:sc-6": {"pageUrl": "https://bilibili.com", "iconUrl": fav_bilibili, "image": fav_bilibili}
@@ -211,7 +211,7 @@ mock_apps = [
 mock_history = [
     {"id": "h-1", "title": "React 19 新特性详解与 Actions 指南 · React Docs", "url": "https://react.dev/blog/2024/04/25/react-19"},
     {"id": "h-2", "title": "Vite 6 核心架构演进与配置最佳实践", "url": "https://vite.dev/config/"},
-    {"id": "h-3", "title": "YouTube - TabSpace 浏览器工作区开发演示视频", "url": "https://youtube.com/watch?v=tabspace"}
+    {"id": "h-3", "title": "YouTube - BrowserSpace 浏览器工作区开发演示视频", "url": "https://youtube.com/watch?v=browserspace"}
 ]
 
 client_mock_script = f'''
@@ -220,12 +220,12 @@ const mockApps = {json.dumps(mock_apps)};
 const mockHistory = {json.dumps(mock_history)};
 
 function getActiveWorkspaceId() {{
-  return localStorage.getItem("tabspace_mock_active_ws") || "ws-dev";
+  return localStorage.getItem("browserspace_mock_active_ws") || "ws-dev";
 }}
 
 window.chrome = {{
   runtime: {{
-    id: "tabspace-official-ext",
+    id: "browserspace-official-ext",
     getURL: (path) => "http://127.0.0.1:{PORT}/" + (path.startsWith("/") ? path.slice(1) : path),
     sendMessage: async (request) => {{
       const {{ action, windowId }} = request || {{}};
@@ -239,7 +239,7 @@ window.chrome = {{
         return {{ ok: true, data: view }};
       }}
       if (action.type === "WORKSPACE_ACTIVATE") {{
-        localStorage.setItem("tabspace_mock_active_ws", action.id);
+        localStorage.setItem("browserspace_mock_active_ws", action.id);
         view.activeId = action.id;
         return {{ ok: true, data: view }};
       }}
@@ -278,7 +278,7 @@ window.chrome = {{
   }}
 }};
 
-localStorage.setItem("tabspace-privacy-ack-v1", "1");
+localStorage.setItem("browserspace-privacy-ack-v1", "1");
 '''
 
 print("Starting screenshot captures with Playwright in Dark Mode (Wider 460px width)...")
@@ -294,7 +294,7 @@ with sync_playwright() as p:
     page.goto(f"http://127.0.0.1:{PORT}/sidepanel.html")
     page.evaluate('''() => {
       localStorage.setItem("workspace-view", "focus");
-      localStorage.setItem("tabspace_mock_active_ws", "ws-dev");
+      localStorage.setItem("browserspace_mock_active_ws", "ws-dev");
     }''')
     page.reload()
     page.wait_for_timeout(800)
@@ -313,7 +313,7 @@ with sync_playwright() as p:
     page.reload()
     page.wait_for_timeout(600)
     search_input = page.locator(".search-input-row input")
-    search_input.fill("TabSpace")
+    search_input.fill("BrowserSpace")
     page.wait_for_timeout(700)
     page.screenshot(path="docs/images/03-workspace-search.png")
     print("[OK] Captured 03-workspace-search.png (Dark Mode, 460px, Real Favicons)")
@@ -321,14 +321,14 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
 
     # 4. Hibernation & Restore (ws-docs active)
-    page.evaluate('localStorage.setItem("tabspace_mock_active_ws", "ws-docs");')
+    page.evaluate('localStorage.setItem("browserspace_mock_active_ws", "ws-docs");')
     page.reload()
     page.wait_for_timeout(800)
     page.screenshot(path="docs/images/04-workspace-restore.png")
     print("[OK] Captured 04-workspace-restore.png (Dark Mode, 460px, Real Favicons)")
 
     # 5. Local Apps Management screen
-    page.evaluate('localStorage.setItem("tabspace_mock_active_ws", "ws-dev");')
+    page.evaluate('localStorage.setItem("browserspace_mock_active_ws", "ws-dev");')
     page.reload()
     page.wait_for_timeout(600)
     app_btn = page.locator("button.local-apps-pill")
@@ -339,7 +339,7 @@ with sync_playwright() as p:
         print("[OK] Captured 05-workspace-local-apps.png (Dark Mode, 460px, Real Favicons)")
 
     # 6. Settings Modal
-    page.evaluate('localStorage.setItem("tabspace_mock_active_ws", "ws-dev");')
+    page.evaluate('localStorage.setItem("browserspace_mock_active_ws", "ws-dev");')
     page.reload()
     page.wait_for_timeout(600)
     settings_tool = page.locator(".panel-footer button.icon-button").last

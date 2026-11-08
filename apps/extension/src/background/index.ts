@@ -64,16 +64,22 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
       if (action.method === "APP_CHECK_PORTS") {
         return native<number[]>(action.method, { ports: action.ports });
       }
-      if (action.method === "APP_START") {
-        const config = await enqueue(() => service.config());
+      // 指定工作区时必须已关联；不指定则只启动并打开独立页面，绝不隐式新增关联。
+      const requireLinked = async (
+        read: () => Promise<{ apps: { appId: string; workspaceId: string }[] }>,
+      ) => {
+        if (!action.workspaceId) return;
+        const config = await read();
         if (
-          !action.workspaceId ||
           !config.apps.some(
             (a) =>
               a.workspaceId === action.workspaceId && a.appId === action.appId,
           )
         )
           throw new Error("请先将应用添加到工作区");
+      };
+      if (action.method === "APP_START") {
+        await requireLinked(() => enqueue(() => service.config()));
       }
       const result = await native<AppInfo>(
         action.method,
@@ -84,15 +90,7 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, respond) => {
       if (action.method === "APP_START") {
         if (result.status !== "ready" || result.appId !== action.appId)
           throw new Error("应用尚未就绪");
-        const config = await service.config();
-        if (
-          !action.workspaceId ||
-          !config.apps.some(
-            (a) =>
-              a.workspaceId === action.workspaceId && a.appId === action.appId,
-          )
-        )
-          throw new Error("请先将应用添加到工作区");
+        await requireLinked(() => service.config());
         await enqueue(() =>
           service.openApp(windowId, action.appId!, result.previewUrl, action.openInWorkspace ? action.workspaceId : undefined),
         );
@@ -171,9 +169,13 @@ chrome.tabs?.onUpdated?.addListener((tabId, info) => {
   listen();
   if (info.favIconUrl !== undefined || info.status === "complete") captureAppIcon(tabId);
 });
-chrome.tabs?.onRemoved?.addListener((_tabId, info) => {
-  if (info.isWindowClosing) closingWindows.add(info.windowId);
-  listen();
+chrome.tabs?.onRemoved?.addListener((tabId, info) => {
+  if (info.isWindowClosing) {
+    closingWindows.add(info.windowId);
+    listen();
+    return;
+  }
+  void enqueue(() => service.tabClosed(tabId, info.windowId)).then(listen).catch(listen);
 });
 chrome.tabs?.onMoved?.addListener(listen);
 chrome.tabs?.onAttached?.addListener(listen);
@@ -199,7 +201,7 @@ const syncGroup = (
     .catch(console.error);
 };
 chrome.tabGroups?.onCreated?.addListener((group) =>
-  syncGroup(group, true, true),
+  syncGroup(group, true, false),
 );
 chrome.tabGroups?.onUpdated?.addListener((group) => syncGroup(group));
 chrome.tabGroups?.onMoved?.addListener((group) =>

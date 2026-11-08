@@ -6,6 +6,9 @@ describe('后台消息来源与分组事件', () => {
   async function loadBackground() {
     const onMessage = { addListener: vi.fn() };
     const onGroupRemoved = { addListener: vi.fn() };
+    const onGroupCreated = { addListener: vi.fn() };
+    const onGroupMoved = { addListener: vi.fn() };
+    const onGroupUpdated = { addListener: vi.fn() };
     const onTabRemoved = { addListener: vi.fn() };
     const sendMessage = vi.fn(async () => undefined);
     const setPanelBehavior = vi.fn(async () => undefined);
@@ -20,7 +23,7 @@ describe('后台消息来源与分组事件', () => {
       },
       bookmarks: { onCreated: { addListener: vi.fn() }, onChanged: { addListener: vi.fn() }, onMoved: { addListener: vi.fn() }, onRemoved: { addListener: vi.fn() }, onImportBegan: { addListener: vi.fn() }, onImportEnded: { addListener: vi.fn() } },
       sidePanel: { setPanelBehavior },
-      tabGroups: { onRemoved: onGroupRemoved },
+      tabGroups: { onRemoved: onGroupRemoved, onCreated: onGroupCreated, onMoved: onGroupMoved, onUpdated: onGroupUpdated },
       tabs: { onRemoved: onTabRemoved },
     });
     await import('../apps/extension/src/background/index');
@@ -29,7 +32,9 @@ describe('后台消息来源与分组事件', () => {
     ) => boolean;
     const removeGroup = onGroupRemoved.addListener.mock.calls[0][0] as (group: chrome.tabGroups.TabGroup) => void;
     const removeTab = onTabRemoved.addListener.mock.calls[0][0] as (tabId: number, info: chrome.tabs.OnRemovedInfo) => void;
-    return { listener, setPanelBehavior, removeGroup, removeTab, sendMessage };
+    const createGroup = onGroupCreated.addListener.mock.calls[0]?.[0] as ((group: chrome.tabGroups.TabGroup) => void) | undefined;
+    const moveGroup = onGroupMoved.addListener.mock.calls[0]?.[0] as ((group: chrome.tabGroups.TabGroup) => void) | undefined;
+    return { listener, setPanelBehavior, removeGroup, removeTab, sendMessage, createGroup, moveGroup };
   }
 
   it('在事件处理前配置工具栏打开侧栏', async () => {
@@ -95,5 +100,63 @@ describe('后台消息来源与分组事件', () => {
         ok: false, error: { code: 'ACTION_FAILED', message },
       })));
     }
+  });
+
+  it("浏览器新建分组事件不重排工作区顺序（order=false），拖动分组才同步（order=true）", async () => {
+    const { WorkspaceService: Service } = await import("../apps/extension/src/background/workspace-service");
+    const syncGroups = vi.spyOn(Service.prototype, "syncGroups").mockResolvedValue(false);
+    vi.spyOn(Service.prototype, "reconcileGroups").mockResolvedValue(false);
+    const { createGroup, moveGroup } = await loadBackground();
+    createGroup!({ id: 10, windowId: 1, title: "新组", color: "blue" } as chrome.tabGroups.TabGroup);
+    await vi.waitFor(() => expect(syncGroups).toHaveBeenCalledWith(1, 10, false, 10));
+
+    syncGroups.mockClear();
+    moveGroup!({ id: 10, windowId: 1, title: "新组", color: "blue" } as chrome.tabGroups.TabGroup);
+    await vi.waitFor(() => expect(syncGroups).toHaveBeenCalledWith(1, undefined, true, 10));
+  });
+
+  describe('本地应用启动不隐式新增工作区关联', () => {
+    const sender = { id: 'test-extension', url: 'chrome-extension://test-extension/sidepanel.html' };
+    async function setup(apps: { appId: string; workspaceId: string }[]) {
+      const { WorkspaceService: Service } = await import('../apps/extension/src/background/workspace-service');
+      vi.spyOn(Service.prototype, 'config').mockResolvedValue({ apps } as never);
+      const execute = vi.spyOn(Service.prototype, 'execute');
+      const openApp = vi.spyOn(Service.prototype, 'openApp').mockResolvedValue(undefined);
+      const loaded = await loadBackground();
+      const runtime = (globalThis as unknown as { chrome: { runtime: Record<string, unknown> } }).chrome.runtime;
+      runtime.sendNativeMessage = vi.fn(async (_host: string, message: { requestId: string }) => ({
+        protocolVersion: 1, requestId: message.requestId, ok: true,
+        data: { appId: 'app-1', status: 'ready', previewUrl: 'http://127.0.0.1:5173/' },
+      }));
+      return { ...loaded, execute, openApp };
+    }
+    const start = (listener: (m: unknown, s: unknown, r: (x: unknown) => void) => boolean, action: object) => {
+      const respond = vi.fn();
+      listener({ action: { type: 'NATIVE', method: 'APP_START', appId: 'app-1', ...action }, windowId: 1 }, sender, respond);
+      return respond;
+    };
+
+    it('不带工作区启动：打开独立页面，且不写入任何关联', async () => {
+      const { listener, execute, openApp } = await setup([{ appId: 'app-1', workspaceId: 'a' }]);
+      const respond = start(listener as never, {});
+      await vi.waitFor(() => expect(respond).toHaveBeenCalledWith(expect.objectContaining({ ok: true })));
+      expect(openApp).toHaveBeenCalledWith(1, 'app-1', 'http://127.0.0.1:5173/', undefined);
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it('指定了未关联的工作区时拒绝启动，也不自动关联', async () => {
+      const { listener, execute, openApp } = await setup([{ appId: 'app-1', workspaceId: 'a' }]);
+      const respond = start(listener as never, { workspaceId: 'b', openInWorkspace: true });
+      await vi.waitFor(() => expect(respond).toHaveBeenCalledWith(expect.objectContaining({ ok: false })));
+      expect(openApp).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it('指定已关联的工作区时放进该工作区', async () => {
+      const { listener, openApp } = await setup([{ appId: 'app-1', workspaceId: 'a' }]);
+      const respond = start(listener as never, { workspaceId: 'a', openInWorkspace: true });
+      await vi.waitFor(() => expect(respond).toHaveBeenCalledWith(expect.objectContaining({ ok: true })));
+      expect(openApp).toHaveBeenCalledWith(1, 'app-1', 'http://127.0.0.1:5173/', 'a');
+    });
   });
 });

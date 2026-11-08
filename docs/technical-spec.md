@@ -1,6 +1,6 @@
-# TabSpace – 内部技术规格与实现备忘录
+# BrowserSpace – 内部技术规格与实现备忘录
 
-> 本文档由原 README 中的架构与工程实现细节归档整理，记录 TabSpace 内部机制、Chromium 原生接口调研结论、Native Host 进程管理及边界处理规则。
+> 本文档由原 README 中的架构与工程实现细节归档整理，记录 BrowserSpace 内部机制、Chromium 原生接口调研结论、Native Host 进程管理及边界处理规则。
 
 ---
 
@@ -37,7 +37,7 @@
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -ExtensionId 你的32位扩展ID
 ```
-安装器构建 Go 程序，将组件安装到当前用户的 `%LOCALAPPDATA%\TabSpace`（兼容旧路径 `%LOCALAPPDATA%\WorkspaceLocalApps`），限制数据目录 ACL，并写入当前用户的 Native Messaging 注册项。支持为开发版和生产版分别追加扩展 ID。安装后重新打开扩展；缺失组件时，设置中也提供带当前 ID 的安装命令。
+安装器构建 Go 程序，将组件安装到当前用户的 `%LOCALAPPDATA%\BrowserSpace`（兼容旧路径 `%LOCALAPPDATA%\TabSpace` 与 `%LOCALAPPDATA%\WorkspaceLocalApps`），限制数据目录 ACL，并写入当前用户的 Native Messaging 注册项。支持为开发版和生产版分别追加扩展 ID。安装后重新打开扩展；缺失组件时，设置中也提供带当前 ID 的安装命令。
 
 ### 2.2 进程管理与安全隔离
 - 本地应用的名称、目录、可执行程序、参数、地址与授权由 Host 保存。访问地址可以留空：启动后 Host 从当前启动日志中识别本机 HTTP(S) 地址，确认监听进程属于该应用且健康检查通过后保存实际地址。日志没有输出可识别地址时，请查看日志并手动填写地址；自定义健康检查地址仍可单独配置。参数使用 JSON 字符串数组，例如 `["run","dev"]`。Vite、Next.js、FastAPI 提供模板。`npm.cmd` 会转换为同目录的 `node.exe` 与 npm CLI 调用，不把参数拼接给 cmd.exe；其他自定义批处理不支持，请使用 `.exe`。项目命令需要保持前台运行；不要使用会立即退出的“另开终端/后台启动”命令。

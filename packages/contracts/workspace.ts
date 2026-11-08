@@ -12,6 +12,42 @@ export const colors = [
   "grey",
 ] as const;
 export type Color = (typeof colors)[number];
+
+export function allocateRandomColors(
+  count: number,
+  existingColors: Color[] = [],
+  rng: () => number = Math.random,
+): Color[] {
+  const counts = new Map<Color, number>(colors.map((c) => [c, 0]));
+  for (const c of existingColors) {
+    if (counts.has(c)) counts.set(c, (counts.get(c) ?? 0) + 1);
+  }
+
+  const result: Color[] = [];
+  for (let i = 0; i < count; i++) {
+    let minCount = Infinity;
+    for (const c of colors) {
+      const cnt = counts.get(c) ?? 0;
+      if (cnt < minCount) minCount = cnt;
+    }
+
+    const candidates = colors.filter((c) => (counts.get(c) ?? 0) === minCount);
+    const chosenIndex = Math.floor(rng() * candidates.length);
+    const chosen = candidates[chosenIndex];
+
+    result.push(chosen);
+    counts.set(chosen, (counts.get(chosen) ?? 0) + 1);
+  }
+
+  return result;
+}
+
+export function pickRandomColor(
+  existingColors: Color[] = [],
+  rng: () => number = Math.random,
+): Color {
+  return allocateRandomColors(1, existingColors, rng)[0];
+}
 export type Workspace = {
   id: string;
   name: string;

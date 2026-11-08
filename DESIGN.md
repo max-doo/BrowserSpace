@@ -1,4 +1,4 @@
-# TabSpace – Browser Workspaces 设计规范
+# BrowserSpace - Your browser workspace, always by your side 设计规范
 
 本规范适用于 Chrome 扩展侧栏及其弹窗，目标是在狭窄窗口内保持清晰、紧凑、可操作的界面。延续现有的中性色界面与工作区标识色：主要内容优先，颜色用于区分工作区、提示操作状态，避免为每个功能单独发明视觉样式。
 

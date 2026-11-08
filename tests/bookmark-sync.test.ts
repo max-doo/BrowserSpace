@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BookmarkSync } from "../apps/extension/src/background/bookmark-sync";
-import type { Config } from "../packages/contracts/workspace";
+import { colors, type Config } from "../packages/contracts/workspace";
 
 function fixture() {
   type Node = { id: string; title: string; parentId?: string; url?: string; folderType?: "bookmarks-bar"; children?: Node[] };
@@ -141,6 +141,7 @@ describe("browser bookmark synchronization", () => {
     await f.sync.restoreWorkspaces(f.config, [folder.id]);
     const saved = f.storage.config as Config;
     const workspace = saved.workspaces.find((item) => item.name === "以前的工作")!;
+    expect(colors.includes(workspace.color)).toBe(true);
     expect(saved.shortcuts.filter((item) => item.workspaceId === workspace.id)).toMatchObject([{ name: "资料", url: "https://docs.example/" }]);
     const links = f.storage.bookmarkLinks as { folders: Record<string, string>; bookmarks: Record<string, string>; managedFolders?: Record<string, string> };
     expect(links.folders[workspace.id]).toBe(folder.id);
@@ -181,6 +182,27 @@ describe("browser bookmark synchronization", () => {
     const links = (f.storage.bookmarkLinks as { folders: Record<string, string>; bookmarks: Record<string, string> });
     expect(links.folders["a"]).toBeUndefined();
     expect(links.bookmarks["s"]).toBeUndefined();
+  });
+
+  it("assigns distinct random colors when restoring multiple workspaces from bookmarks in batch", async () => {
+    const f = fixture();
+    const folder1 = await f.api.bookmarks.create({ parentId: f.root.id, title: "书签工作区1" });
+    const folder2 = await f.api.bookmarks.create({ parentId: f.root.id, title: "书签工作区2" });
+    const folder3 = await f.api.bookmarks.create({ parentId: f.root.id, title: "书签工作区3" });
+    const folder4 = await f.api.bookmarks.create({ parentId: f.root.id, title: "书签工作区4" });
+
+    await f.sync.restoreWorkspaces(f.config, [folder1.id, folder2.id, folder3.id, folder4.id]);
+    const saved = f.storage.config as Config;
+    const restored = saved.workspaces.filter((w) => w.name.startsWith("书签工作区"));
+    expect(restored).toHaveLength(4);
+
+    const restoredColors = restored.map((w) => w.color);
+    for (const c of restoredColors) {
+      expect(colors.includes(c)).toBe(true);
+    }
+    expect(new Set(restoredColors).size).toBe(4);
+    expect(restoredColors).not.toContain("blue");
+    expect(restoredColors).not.toContain("red");
   });
 
   it("rejects restoring a folder already linked to a workspace", async () => {

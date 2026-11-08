@@ -1,4 +1,4 @@
-# TabSpace – Browser Workspaces 上架 Chrome 应用商店 SOP
+# BrowserSpace - Your browser workspace, always by your side 上架 Chrome 应用商店 SOP
 
 > 适用版本：0.1.0  
 > 编写日期：2026-11-04  
@@ -8,9 +8,9 @@
 
 ## 0. 先看结论
 
-TabSpace – Browser Workspaces 可以上架。以下 5 项是上架前必须确认的问题；截至 2026-11-04，隐私说明、语言包、图标与名称已完成，商店素材与账号仍待办：
+BrowserSpace - Your browser workspace, always by your side 可以上架。以下 5 项是上架前必须确认的问题；截至 2026-11-04，隐私说明、语言包、图标与名称已完成，商店素材与账号仍待办：
 
-1. **名称已定稿**：最终名称为 `TabSpace – Browser Workspaces`。商店里已有至少 5 个 TabSpace 系列扩展，其中 “TabSpace – Workspace Manager” 与本名称较为接近；manifest `name` 上传后不能在仪表盘里改，提交前建议再做一次商标与商店搜索。
+1. **名称已定稿**：最终名称为 `BrowserSpace - Your browser workspace, always by your side`。商店里已有至少 5 个 TabSpace 系列扩展，其中 “TabSpace – Workspace Manager” 与本名称较为接近；manifest `name` 上传后不能在仪表盘里改，提交前建议再做一次商标与商店搜索。
 2. **隐私政策**：扩展读取标签页 URL、标题、图标，并搜索浏览历史。即使数据只留在本机，Chrome Web Store 也要求公开隐私政策，并在仪表盘填写数据处理声明。仓库内已加入内置政策页，仍需替换占位符并托管到公开 URL。
 3. **应用内隐私披露与同意**：使用浏览活动属于 Limited Use 的重点监管范围，商店页面和扩展界面都要有显著说明。已实现一次性首次说明卡，点击“开始使用”后不再打扰。
 4. **history 权限已决定保留**：历史搜索是搜索体验的一部分，继续保持必需权限，不增加运行时权限请求；通过首次说明卡和隐私政策披露用途。
@@ -34,7 +34,7 @@ TabSpace – Browser Workspaces 可以上架。以下 5 项是上架前必须确
 
 ### 1.1 名称与商标
 
-最终名称：**`TabSpace – Browser Workspaces`**（中间为 en dash，manifest、商店名称与隐私政策需逐字一致）。
+最终名称：**`BrowserSpace - Your browser workspace, always by your side`**（中间为 en dash，manifest、商店名称与隐私政策需逐字一致）。
 
 商店中已有的相近名称：
 
@@ -56,7 +56,7 @@ TabSpace – Browser Workspaces 可以上架。以下 5 项是上架前必须确
 
 ```json
 {
-  "name": "TabSpace – Browser Workspaces",
+  "name": "BrowserSpace - Your browser workspace, always by your side",
   "description": "__MSG_appDescription__",
   "version": "0.1.0",
   "default_locale": "en",
@@ -75,7 +75,7 @@ TabSpace – Browser Workspaces 可以上架。以下 5 项是上架前必须确
   - `apps/extension/public/_locales/en/messages.json`
   - `apps/extension/public/_locales/zh_CN/messages.json`
   - `description`、`commands.*.description`、`action.default_title` 使用 `__MSG_*__`
-- `name` 已定稿为 `TabSpace – Browser Workspaces`；名称上传后不能在仪表盘修改。
+- `name` 已定稿为 `BrowserSpace - Your browser workspace, always by your side`；名称上传后不能在仪表盘修改。
 - 当前界面已有中英文，商店资料也建议提供英文，方便全球审核员理解。
 - 删除 manifest 中的注释；上传报 “Cannot parse the manifest” 时先检查这一点。
 
@@ -141,7 +141,7 @@ Chrome Web Store 的要求：
    - 不向开发者服务器或第三方发送浏览数据。
    - 本地应用功能需要用户单独安装 Windows helper；helper 只在本机通信。
    - 提供隐私政策链接和唯一的“开始使用”按钮。
-   - 点击后写入 `localStorage` 的 `tabspace-privacy-ack-v1`，以后不再出现；不申请任何额外权限。
+   - 点击后写入 `localStorage` 的 `browserspace-privacy-ack-v1`，以后不再出现；不申请任何额外权限。
 2. **设置页隐私入口**：设置中新增“隐私”分区，可随时重新打开隐私政策。
 3. **内置隐私政策页**：`apps/extension/public/privacy.html`，中英文双语，包含 Limited Use 声明；构建后位于扩展根目录，可通过 `chrome.runtime.getURL("privacy.html")` 打开。
 4. **公开托管仍需完成**：
@@ -293,7 +293,7 @@ cat dist/extension/manifest.json
 Windows PowerShell：
 
 ```powershell
-Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.zip" -Force
+Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/BrowserSpace-0.1.0.zip" -Force
 ```
 
 注意：
@@ -333,7 +333,7 @@ Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.
 
 | 字段 | 说明 | 建议 |
 | --- | --- | --- |
-| Item name | 来自 manifest，上传后不可在仪表盘改 | 已定稿：`TabSpace – Browser Workspaces` |
+| Item name | 来自 manifest，上传后不可在仪表盘改 | 已定稿：`BrowserSpace - Your browser workspace, always by your side` |
 | Summary | 约 132 字符，来自 manifest description | 写清“工作区 + 本地应用 + 本地存储” |
 | Detailed description | 上限约 16,000 字符（以仪表盘为准） | 用附录 B 的中英文文案 |
 | Category | 建议 `Productivity` | 不要选多个不相关分类 |
@@ -350,7 +350,7 @@ Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.
 
 **中文名称**
 
-> TabSpace – Browser Workspaces
+> BrowserSpace - Your browser workspace, always by your side
 
 **中文摘要（≤132 字符）**
 
@@ -358,7 +358,7 @@ Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.
 
 **中文详细描述**
 
-> TabSpace 把标签页变成可保存、可切换的工作区。
+> BrowserSpace 把标签页变成可保存、可切换的工作区。
 >
 > • 工作区：把一组标签保存为工作区，随时切换、关闭和恢复。
 > • 固定页面：固定常用页面，关闭后再次点击即可打开。
@@ -366,13 +366,13 @@ Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.
 > • 搜索：同时搜索已打开标签、固定页面和工作区；可选择搜索当前 Chrome 配置中的浏览历史。
 > • 中英文界面，数据仅保存在本机。
 >
-> 隐私：TabSpace 在本机处理标签页 URL、标题和图标，用于工作区展示与恢复；搜索历史只在本机查询和显示。我们不出售、不向开发者服务器或第三方传输你的浏览数据。工作区与设置保存在 chrome.storage 本地。可选的本地组件只在你主动启动应用时与本机通信。
+> 隐私：BrowserSpace 在本机处理标签页 URL、标题和图标，用于工作区展示与恢复；搜索历史只在本机查询和显示。我们不出售、不向开发者服务器或第三方传输你的浏览数据。工作区与设置保存在 chrome.storage 本地。可选的本地组件只在你主动启动应用时与本机通信。
 >
 > 要求：Chrome 116+。本地应用功能仅支持 Windows，需要从发布页单独安装本地组件。
 
 **English name**
 
-> TabSpace – Browser Workspaces
+> BrowserSpace - Your browser workspace, always by your side
 
 **English summary (≤132 chars)**
 
@@ -380,7 +380,7 @@ Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.
 
 **English detailed description**
 
-> TabSpace turns tabs into persistent workspaces.
+> BrowserSpace turns tabs into persistent workspaces.
 >
 > • Workspaces: save a set of tabs and switch, close, or restore them at any time.
 > • Pinned pages: keep frequently used pages one click away.
@@ -388,7 +388,7 @@ Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.
 > • Search: search open tabs, pinned pages, and workspaces; optionally include browser history in the current Chrome profile.
 > • Chinese and English UI. All data stays on your device.
 >
-> Privacy: TabSpace processes tab URLs, titles, and favicons locally to display and restore workspaces. History search runs only on your device. We do not sell your data or send browsing data to the developer or third parties. Workspaces and settings are stored locally in chrome.storage. The optional local helper communicates only with your machine when you start an app.
+> Privacy: BrowserSpace processes tab URLs, titles, and favicons locally to display and restore workspaces. History search runs only on your device. We do not sell your data or send browsing data to the developer or third parties. Workspaces and settings are stored locally in chrome.storage. The optional local helper communicates only with your machine when you start an app.
 >
 > Requires Chrome 116+. Local app features are Windows-only and require the separate helper from our release page.
 
@@ -402,11 +402,11 @@ Compress-Archive -Path "dist/extension/*" -DestinationPath "dist/TabSpace-0.1.0.
 
 中文：
 
-> TabSpace 的唯一用途是把浏览器标签页组织成可保存、切换、关闭和恢复的工作区，并在工作区中管理用户添加的固定页面和本地应用入口。
+> BrowserSpace 的唯一用途是把浏览器标签页组织成可保存、切换、关闭和恢复的工作区，并在工作区中管理用户添加的固定页面和本地应用入口。
 
 English：
 
-> TabSpace's single purpose is to organize browser tabs into persistent workspaces that can be saved, switched, closed, and restored, with pinned pages and optional local app entries managed inside each workspace.
+> BrowserSpace's single purpose is to organize browser tabs into persistent workspaces that can be saved, switched, closed, and restored, with pinned pages and optional local app entries managed inside each workspace.
 
 ### 6.2 Permission justifications
 
@@ -458,7 +458,7 @@ English：
 
 数据使用说明建议：
 
-> TabSpace reads tab URLs, titles, and favicons to build workspace lists. History is queried only for on-device search. All data stays in chrome.storage on the user's device and is never sent to the developer or third parties. The optional local helper runs on the user's machine.
+> BrowserSpace reads tab URLs, titles, and favicons to build workspace lists. History is queried only for on-device search. All data stays in chrome.storage on the user's device and is never sent to the developer or third parties. The optional local helper runs on the user's machine.
 
 ### 6.5 Limited Use 认证
 
@@ -488,7 +488,7 @@ English：
 
 ### 7.2 Test instructions（建议直接粘贴）
 
-> TabSpace has no account or login. To test the core features:
+> BrowserSpace has no account or login. To test the core features:
 >
 > 1. Open the side panel from the toolbar.
 > 2. Create a workspace and add a few pages from the current window.
@@ -572,7 +572,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Exten
 
 ### 代码与合规
 
-- [x] 名称已定稿：`TabSpace – Browser Workspaces`（提交前建议再查一次商标与商店）
+- [x] 名称已定稿：`BrowserSpace - Your browser workspace, always by your side`（提交前建议再查一次商标与商店）
 - [x] manifest 描述 ≤132 字符，中英文语言包已加入
 - [ ] 版本号已提升，且高于上一版
 - [x] `history` 保留为必需权限，首次说明与隐私政策已披露
@@ -647,8 +647,8 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Exten
 | 128 商店图标留白 | 已完成：非透明区域 `x=16..111`、`y=21..106`，四周至少 16px |
 | `history` 权限 | 已决定保留为必需权限，不做运行时权限请求；`tests/locales.test.ts` 锁定该决定 |
 | 隐私页深浅色可读性 | 已完成：修复样式顺序导致深色模式卡片文字不可读的问题，浅色/深色均已核对 |
-| 安装包 | 已完成：`dist/TabSpace-0.1.0.zip`（约 139 KB），含 `_locales`、`privacy.html`、图标，不含设计源文件 |
-| 名称 | 已定稿：`TabSpace – Browser Workspaces`，已同步到 manifest、侧栏标题、语言包、隐私页与 README |
+| 安装包 | 已完成：`dist/BrowserSpace-0.1.0.zip`（约 139 KB），含 `_locales`、`privacy.html`、图标，不含设计源文件 |
+| 名称 | 已定稿：`BrowserSpace - Your browser workspace, always by your side`，已同步到 manifest、侧栏标题、语言包、隐私页与 README |
 | 首次说明卡实测 | 待办：需在真实 Chrome 侧栏中点击验证；侧栏后端会拒绝普通标签页发来的消息，未用普通标签页绕过 |
 | 商店截图、促销图、账号注册、公开隐私政策 URL | 待办 |
 
@@ -659,7 +659,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Exten
 > 以下为模板，发布前替换 `[开发者名称]`、`[联系邮箱]`、`[生效日期]`、`[隐私政策 URL]`，并请法律专业人士确认。
 
 ```markdown
-# TabSpace – Browser Workspaces 隐私政策
+# BrowserSpace - Your browser workspace, always by your side 隐私政策
 
 生效日期：[生效日期]
 开发者：[开发者名称]
@@ -667,7 +667,7 @@ powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -Exten
 
 ## 1. 适用范围
 
-本政策适用于 Chrome 扩展 TabSpace – Browser Workspaces（以下简称“本扩展”）。
+本政策适用于 Chrome 扩展 BrowserSpace - Your browser workspace, always by your side（以下简称“本扩展”）。
 
 ## 2. 我们处理哪些数据
 

@@ -99,6 +99,7 @@ export function WorkspaceDock({ workspaceId, rows, view, apps, starting, iconRev
             onBlur={() => setPointed(undefined)}
             onClick={() => {
               if (tab && (!isApp || (tab.workspaceId === workspaceId && ready && sameOrigin(tab.url, url)))) {
+                if (workspaceId !== view.activeId) onAction({ type: "WORKSPACE_ACTIVATE", id: workspaceId });
                 onAction({ type: "TAB_FOCUS", tabId: tab.id });
               } else if (isApp) {
                 onStart(item.app);

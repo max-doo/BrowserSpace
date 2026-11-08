@@ -42,8 +42,8 @@
     {
       "id": "sc-gh",
       "workspaceId": "ws-dev",
-      "name": "GitHub - tabspace 官方仓库",
-      "url": "https://github.com/org/tabspace"
+      "name": "GitHub - browserspace 官方仓库",
+      "url": "https://github.com/org/browserspace"
     },
     {
       "id": "sc-linear",
@@ -55,7 +55,7 @@
       "id": "sc-figma",
       "workspaceId": "ws-dev",
       "name": "Figma - UI 设计规范组件库",
-      "url": "https://www.figma.com/file/tabspace-ui"
+      "url": "https://www.figma.com/file/browserspace-ui"
     },
     {
       "id": "sc-gpt",

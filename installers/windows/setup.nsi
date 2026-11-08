@@ -4,14 +4,14 @@ RequestExecutionLevel user
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 
-Name "TabSpace"
+Name "BrowserSpace"
 OutFile "${SETUP_OUTPUT}"
-InstallDir "$LOCALAPPDATA\TabSpace\ChromeExtension"
+InstallDir "$LOCALAPPDATA\BrowserSpace\ChromeExtension"
 SetCompressor /SOLID lzma
 ShowInstDetails show
 
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TEXT "此安装包会安装 TabSpace 本地组件并解压 Chrome 扩展。安装完成后，需要在 Chrome 的扩展程序页面开启开发者模式，手动加载扩展目录。"
+!define MUI_WELCOMEPAGE_TEXT "此安装包会安装 BrowserSpace 本地组件并解压 Chrome 扩展。安装完成后，需要在 Chrome 的扩展程序页面开启开发者模式，手动加载扩展目录。"
 !define MUI_FINISHPAGE_TEXT "本地组件已安装。请在 Chrome 打开 chrome://extensions，开启开发者模式，点击「加载已解压的扩展程序」，然后选择以下目录：$\r$\n$\r$\n$INSTDIR"
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_TEXT "打开扩展目录"
@@ -22,7 +22,7 @@ ShowInstDetails show
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-Section "TabSpace"
+Section "BrowserSpace"
   InitPluginsDir
   ClearErrors
   SetOutPath "$INSTDIR"
@@ -31,7 +31,7 @@ Section "TabSpace"
   File "install.ps1"
   File "..\..\dist\native-host\workspace-local-host.exe"
   ${If} ${Errors}
-    DetailPrint "无法解压 TabSpace 安装文件。"
+    DetailPrint "无法解压 BrowserSpace 安装文件。"
     SetErrorLevel 1
     Abort
   ${EndIf}

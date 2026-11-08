@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { WorkspaceService } from "../apps/extension/src/background/workspace-service";
 import { workspaceRows } from "../apps/extension/src/sidepanel/page-rows";
 import {
+  allocateRandomColors,
+  colors,
   isAction,
+  pickRandomColor,
   validateConfig,
   validUrl,
   type Config,
@@ -816,7 +819,23 @@ describe("工作区持久化和分组", () => {
     expect((await f.service.view(1)).tabs[0].workspaceId).toBeUndefined();
   });
 });
+const baseFixture = fixture;
 describe("关闭分组后的安全恢复", () => {
+  const fixture = () => {
+    const f = baseFixture();
+    const originalGet = f.api.storage.local.get;
+    let initialized = false;
+    f.api.storage.local.get = async (key: string) => {
+      if (key === "config" && !initialized && !f.local.config) {
+        initialized = true;
+        const cfg = await f.service.config();
+        cfg.settings.clearPagesOnGroupClose = false;
+        f.local.config = cfg;
+      }
+      return originalGet(key);
+    };
+    return f;
+  };
   it("两个窗口先后关闭同一工作区的分组，恢复最近一组后仍保留旧归档", async () => {
     vi.useFakeTimers();
     try {
@@ -1663,6 +1682,46 @@ describe("浏览器分组双向同步", () => {
       f.tabs.find((t) => t.groupId === 11)!.index,
     );
   });
+    it("添加排在前面的普通标签到未打开的末尾工作区时，不会颠覆工作区顺序且激活目标工作区", async () => {
+    const f = fixture();
+    const first = (await f.service.view(1)).activeId;
+    await f.service.add(1, first, 1);
+    const second = (await f.service.execute(
+      { type: "WORKSPACE_SAVE", name: "娱乐", color: "purple" },
+      1,
+    )).activeId;
+    // 关闭 second 的分组，使其在当前窗口没有打开的 binding
+    await f.service.execute({ type: "WORKSPACE_CLOSE", id: second }, 1);
+
+    // 添加一个在最前面 (index 0) 的未分组标签 tab 2，此时 first 的 tab 1 位于 index 1
+    const tab2 = {
+      id: 2,
+      windowId: 1,
+      groupId: -1,
+      url: "https://movie.example.com",
+      title: "美剧迷",
+      active: false,
+      pinned: false,
+      index: 0,
+    };
+    f.tabs.unshift(tab2);
+    f.tabs.find((t) => t.id === 1)!.index = 1;
+    f.tabs.find((t) => t.id === 1)!.active = true;
+
+    // 从侧栏在工作区 second 中点击添加页面 (TAB_ADD)
+    const view = await f.service.execute({ type: "TAB_ADD", workspaceId: second, tabId: 2 }, 1);
+    expect(view.activeId).toBe(second);
+    expect(f.tabs.find((t) => t.id === 2)?.active).toBe(true);
+
+    // 工作区顺序保持 [first, second]，second 不会被错误排到前面
+    const config = await f.service.config();
+    expect(config.workspaces.map((w) => w.id)).toEqual([first, second]);
+
+    // 浏览器中的分组顺序也被 orderGroups 保证在正确顺序：first 分组在 second 分组前面
+    const firstTab = f.tabs.find((t) => t.id === 1)!;
+    const secondTab = f.tabs.find((t) => t.id === 2)!;
+    expect(firstTab.index).toBeLessThan(secondTab.index);
+  });
   it("跨窗口移动组只更新绑定，不新建重复工作区", async () => {
     const f = fixture(),
       id = (await f.service.view(1)).activeId;
@@ -1777,5 +1836,90 @@ describe("浏览器分组双向同步", () => {
     expect((await f.service.view(1)).activeId).toBe(first);
     expect(f.tabs.some((t) => t.url === "https://example.com/shortcut")).toBe(false);
     expect(f.tabs.some((t) => t.id === 1)).toBe(false);
+  });
+  it.each(["tabsFirst", "groupsFirst"] as const)("在浏览器中关闭组内最后一个标签时，不论事件顺序（%s）或设置如何，侧边栏都不残留已关闭标签", async (order) => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.execute({ type: "SETTINGS", settings: { autoGroup: false, clearPagesOnGroupClose: false } }, 1);
+    await f.service.add(1, id, 1);
+    // 即使已有历史归档残留，在浏览器手动关闭最后一个标签后也应一并清空
+    await f.api.storage.local.set({
+      savedTabs: [{ id: "stale-1", workspaceId: id, title: "Example", url: "https://example.org/", active: false }],
+    });
+    await f.service.view(1);
+    const group = structuredClone(f.groups.find((item) => item.windowId === 1)!);
+    await f.api.tabs.remove(1);
+    if (order === "tabsFirst") {
+      await f.service.tabClosed(1, 1);
+      await f.service.removeGroup(group as chrome.tabGroups.TabGroup);
+    } else {
+      await f.service.removeGroup(group as chrome.tabGroups.TabGroup);
+      await f.service.tabClosed(1, 1);
+    }
+    const view = await f.service.view(1);
+    expect(view.savedTabs).toHaveLength(0);
+    expect(view.tabs.filter((t) => t.workspaceId === id)).toHaveLength(0);
+  });
+
+  it("设置清空普通页面时，在浏览器中关闭非隐藏分组会清空侧边栏未收藏标签，隐藏分组时才保留", async () => {
+    const f = fixture(), id = (await f.service.view(1)).activeId;
+    await f.service.execute({ type: "WORKSPACE_SAVE", name: "第二工作区", color: "green" }, 1);
+    await f.service.execute({ type: "SETTINGS", settings: { autoGroup: true, clearPagesOnGroupClose: true } }, 1);
+    await f.service.add(1, id, 1);
+    const extra = await f.api.tabs.create({ windowId: 1, url: "https://extra.example/", active: false });
+    await f.service.add(1, id, extra.id);
+    const group = structuredClone(f.groups.find((item) => item.windowId === 1)!);
+    await f.api.tabs.remove([1, extra.id]);
+    await f.service.removeGroup(group as chrome.tabGroups.TabGroup);
+    let view = await f.service.view(1);
+    expect(view.savedTabs).toEqual([]);
+
+    // 隐藏分组时，不论关闭设置如何，必须完整保留页面到 savedTabs
+    const tab2 = await f.api.tabs.create({ windowId: 1, url: "https://hidden.example/", active: false });
+    await f.service.add(1, id, tab2.id);
+    await f.service.execute({ type: "WORKSPACE_HIDE", id }, 1);
+    view = await f.service.view(1);
+    expect(view.savedTabs.some((t) => t.workspaceId === id && t.url === "https://hidden.example/")).toBe(true);
+  });
+
+  describe("工作区随机颜色分配", () => {
+    it("空请求返回空数组，单项请求返回有效颜色", () => {
+      expect(allocateRandomColors(0)).toEqual([]);
+      const one = pickRandomColor();
+      expect(colors.includes(one)).toBe(true);
+    });
+
+    it("批量分配时在一轮内互不重复，且避开已有颜色", () => {
+      const assigned = allocateRandomColors(5, ["blue"]);
+      expect(assigned).toHaveLength(5);
+      const unique = new Set(assigned);
+      expect(unique.size).toBe(5);
+      for (const c of assigned) {
+        expect(colors.includes(c)).toBe(true);
+      }
+      expect(assigned).not.toContain("blue");
+    });
+
+    it("当申请数量达到一整轮（9个）时，涵盖全部颜色", () => {
+      const assigned = allocateRandomColors(9, []);
+      expect(assigned).toHaveLength(9);
+      expect(new Set(assigned).size).toBe(9);
+      expect(new Set(assigned)).toEqual(new Set(colors));
+    });
+
+    it("当申请数量超过一轮时，均匀进入下一轮循环而不会报错", () => {
+      const assigned = allocateRandomColors(15, []);
+      expect(assigned).toHaveLength(15);
+      for (const c of assigned) {
+        expect(colors.includes(c)).toBe(true);
+      }
+      expect(new Set(assigned.slice(0, 9)).size).toBe(9);
+      expect(new Set(assigned.slice(9)).size).toBe(6);
+    });
+
+    it("支持自定义 rng 实现确定性随机", () => {
+      const mockRng = () => 0;
+      const assigned = allocateRandomColors(3, [], mockRng);
+      expect(assigned).toEqual([colors[0], colors[1], colors[2]]);
+    });
   });
 });

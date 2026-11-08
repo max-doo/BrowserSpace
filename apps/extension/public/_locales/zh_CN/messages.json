@@ -3,7 +3,7 @@
     "message": "把标签页保存为工作区，一键切换、关闭与恢复，并可关联本地开发应用；数据仅保存在本机。"
   },
   "actionTitle": {
-    "message": "打开 TabSpace – Browser Workspaces 侧栏"
+    "message": "打开 BrowserSpace - Your browser workspace, always by your side 侧栏"
   },
   "commandNextWorkspace": {
     "message": "下一个工作区"
