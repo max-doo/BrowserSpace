@@ -843,8 +843,8 @@ export class WorkspaceService {
     }
     const originWindowId = windowId;
     const view = await this.view(windowId),
-      config = view.config,
-      session = await this.session();
+      config = view.config;
+    let session = await this.session();
     const requireWorkspace = (id: string) => {
       const w = config.workspaces.find((w) => w.id === id);
       if (!w) throw new Error("工作区不存在");
@@ -1171,8 +1171,26 @@ export class WorkspaceService {
         if (config.shortcuts.some((s) => s.workspaceId === action.workspaceId && s.url === url && s.id !== action.id))
           throw new Error("该网址已在当前工作区收藏");
         const tab = action.tabId === undefined ? undefined : requireTab(action.tabId);
-        if (tab && (tab.workspaceId !== action.workspaceId || tab.url !== url || (tab.shortcutId && tab.shortcutId !== existing?.id)))
+        if (tab && (tab.url !== url || (tab.workspaceId === action.workspaceId && tab.shortcutId && tab.shortcutId !== existing?.id)))
           throw new Error("标签页面或所属工作区已发生变化，请刷新后重试");
+        // 收藏来自其他工作区或未分组的标签时，先把它移动到目标工作区。
+        if (tab && tab.workspaceId !== action.workspaceId) {
+          if (tab.pinned || tab.appId)
+            throw new Error("请先取消固定，或选择当前窗口的普通标签");
+          const current = await this.api.tabs.get(tab.id);
+          if (current.windowId !== windowId || current.groupId !== tab.groupId)
+            throw new Error("标签分组已发生变化，请刷新后重试");
+          await this.add(windowId, action.workspaceId, tab.id, tab.groupId);
+          // add() 内部另取 session 写入分组绑定；同步回本地引用，避免末尾 save 覆盖，
+          // 并在新 session 上清除该标签旧的固定关联。
+          session = await this.session();
+          for (const key of Object.keys(session.opened)) {
+            if (session.opened[key] !== tab.id) continue;
+            const id = key.slice(key.indexOf(":") + 1);
+            const linked = config.shortcuts.find((item) => item.id === id);
+            if (!linked || linked.id !== existing?.id) delete session.opened[key];
+          }
+        }
         if (existing && existing.url !== url) {
           for (const key of Object.keys(session.opened))
             if (key.slice(key.indexOf(":") + 1) === existing.id) delete session.opened[key];

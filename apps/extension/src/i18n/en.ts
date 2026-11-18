@@ -205,7 +205,9 @@ export const en: Record<TranslationKey, string> = {
   restoreWorkspacesAction: "Restore workspaces",
   restoreWorkspacesResult: "Restored {count} workspaces.",
   bookmarkOpenTabs: "Favorite an open page",
+  bookmarkSearchTabs: "Search open tabs",
   bookmarkInputUrl: "Enter URL",
+  bookmarkAddSelected: "Add to workspace",
 
   // Form common
   name: "Name",

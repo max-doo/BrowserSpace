@@ -538,6 +538,32 @@ describe("工作区持久化和分组", () => {
     expect(isAction({ type: "SHORTCUT_SAVE", workspaceId, name: "测试", url: extra.url, tabId: -1 })).toBe(false);
     await expect(f.service.execute({ type: "SHORTCUT_SAVE", workspaceId, name: "其他窗口", url: "https://other.org/", tabId: 2 }, 1)).rejects.toThrow("其他窗口");
   });
+  it("收藏未分组标签时自动移入目标工作区并绑定", async () => {
+    const f = fixture();
+    const workspaceId = (await f.service.view(1)).activeId;
+    const view = await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId, name: "示例", url: f.tabs[0].url, tabId: 1 }, 1);
+    const tab = view.tabs.find((t) => t.id === 1)!;
+    expect(tab.workspaceId).toBe(workspaceId);
+    expect(tab.groupId).not.toBe(-1);
+    expect(tab.shortcutId).toBe(view.config.shortcuts[0].id);
+    expect(view.config.shortcuts[0]).toMatchObject({ workspaceId, url: f.tabs[0].url });
+  });
+  it("收藏其他工作区的标签时移入目标工作区，原归属与旧关联释放", async () => {
+    const f = fixture();
+    const first = (await f.service.view(1)).activeId;
+    await f.service.add(1, first, 1);
+    const old = (await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: first, name: "旧收藏", url: f.tabs[0].url, tabId: 1 }, 1)).config.shortcuts[0];
+    const second = (await f.service.execute({ type: "WORKSPACE_SAVE", name: "娱乐", color: "green" }, 1)).activeId;
+    const view = await f.service.execute({ type: "SHORTCUT_SAVE", workspaceId: second, name: "新收藏", url: f.tabs[0].url, tabId: 1 }, 1);
+    const created = view.config.shortcuts.find((s) => s.workspaceId === second)!;
+    const tab = view.tabs.find((t) => t.id === 1)!;
+    expect(tab.workspaceId).toBe(second);
+    expect(tab.shortcutId).toBe(created.id);
+    expect(created.id).not.toBe(old.id);
+    const session = await f.service.session();
+    expect(session.opened[`1:${old.id}`]).toBeUndefined();
+    expect(session.opened[`1:${created.id}`]).toBe(1);
+  });
   it("同站多个固定入口保持独立，跳转到另一入口的网址也不抢占", async () => {
     const f = fixture();
     const workspaceId = (await f.service.view(1)).activeId;

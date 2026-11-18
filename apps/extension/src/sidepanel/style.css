@@ -1564,8 +1564,85 @@ dialog .check input { min-height: 18px; width: 18px; height: 18px; flex: 0 0 aut
 .bookmark-check { display: flex; flex-direction: row; align-items: center; gap: 8px; }
 .bookmark-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .bookmark-actions span { margin-right: auto; color: var(--muted); }
-.bookmark-open-list { display: flex; flex-direction: column; max-height: 320px; overflow: auto; }
-.bookmark-open-list button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bookmark-open-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bookmark-open-search {
+  width: 100%;
+}
+.bookmark-open-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 340px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2px 2px 2px 0;
+}
+.bookmark-open-list button,
+.bookmark-open-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  text-align: left;
+  border-radius: 6px;
+  background: var(--surface-hover);
+  border: 1px solid transparent;
+  color: inherit;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.bookmark-open-item.is-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.bookmark-open-item input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+.bookmark-open-item input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+}
+.bookmark-open-list button:hover:not(:disabled),
+.bookmark-open-item:hover:not(.is-disabled) {
+  background: var(--surface-active);
+  border-color: var(--line);
+}
+.bookmark-open-list button:disabled,
+.bookmark-open-item:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.bookmark-open-list button svg,
+.bookmark-open-item svg,
+.bookmark-open-list button .favicon,
+.bookmark-open-item .favicon {
+  flex-shrink: 0;
+}
+.bookmark-open-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bookmark-open-badge {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  white-space: nowrap;
+}
 .bookmark-folder-alert { display: flex; align-items: center; gap: 8px; color: var(--muted); margin: 6px 0; }
 
 .bookmark-expand, .bookmark-expand-spacer { flex: 0 0 20px; width: 20px; min-width: 20px; }

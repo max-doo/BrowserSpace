@@ -14,6 +14,7 @@ import { AppWindow, ChevronDown, ChevronRight, LayoutGrid, List, Plus, Search } 
 import {
   colors,
   pickRandomColor,
+  sortTabsByRecentlyOpened,
   type Action,
   type AppConfig,
   type AppInfo,
@@ -34,6 +35,7 @@ import { I18nProvider, useI18n } from "../i18n/context";
 import { extension, send } from "../infra/client";
 import { AppEditor } from "./AppEditor";
 import { BookmarkDialog, BookmarkFolderWarning } from "./BookmarkDialog";
+import { BookmarkOpenList } from "./BookmarkOpenList";
 import { BookmarkWorkspaceRestore } from "./BookmarkWorkspaceRestore";
 import { ContextMenu } from "./ContextMenu";
 import { Icon, type IconName, sameOrigin, TabIcon } from "./icons";
@@ -41,6 +43,11 @@ import { SearchPanel } from "./SearchPanel";
 import { Toast, type ToastData } from "./Toast";
 import { WorkspaceDock, type DockMenuItem } from "./WorkspaceDock";
 import { workspaceRows } from "./page-rows";
+import {
+  computeSmartCollapse,
+  expandActiveWorkspace,
+  toggleWorkspaceCollapse,
+} from "./workspace-collapse";
 import "./style.css";
 import "./workspace-dock.css";
 
@@ -655,24 +662,15 @@ export default function App() {
     const id = view?.activeId;
     if (id && previousActive.current !== id) {
       previousActive.current = id;
-      const allWsIds = view?.config.workspaces.map((w) => w.id) ?? [];
-      setCollapsed(allWsIds.filter((item) => item !== id));
+      setCollapsed((items) => expandActiveWorkspace(items, id));
     }
-  }, [view?.activeId, view?.config.workspaces]);
+  }, [view?.activeId]);
   const applySmartCollapse = useCallback((currentView?: View) => {
     const v = currentView ?? view;
     if (!v) return;
-    const hasRunningApps = v.tabs.some((t) => Boolean(t.appId));
-    setAppsCollapsed(!hasRunningApps);
-
-    const activeWsId = v.tabs.find((t) => t.active)?.workspaceId ?? v.activeId;
-
-    const inactiveWorkspaceIds = v.config.workspaces
-      .filter((w) => !w.hidden)
-      .filter((w) => w.id !== activeWsId)
-      .map((w) => w.id);
-
-    setCollapsed(inactiveWorkspaceIds);
+    const { collapsedWorkspaces, appsCollapsed } = computeSmartCollapse(v);
+    setAppsCollapsed(appsCollapsed);
+    setCollapsed(collapsedWorkspaces);
   }, [view]);
   useEffect(() => {
     if (view && grouped && !initialCollapseApplied.current) {
@@ -698,20 +696,7 @@ export default function App() {
   const currentWorkspaceId = isAppActive ? undefined : (activeTab?.workspaceId ?? workspace?.id);
   const isWorkspaceOpen = (workspaceId: string) => !collapsed.includes(workspaceId);
   const toggleWorkspace = (workspaceId: string) => {
-    setCollapsed((items) => items.includes(workspaceId) ? items.filter((id) => id !== workspaceId) : [...items, workspaceId]);
-  };
-  const handleGroupToggle = (workspaceId: string) => {
-    const isCurrent = workspaceId === currentWorkspaceId;
-    const isOpen = isWorkspaceOpen(workspaceId);
-    if (isCurrent && isOpen) {
-      toggleWorkspace(workspaceId);
-    } else {
-      const allOtherIds = view.config.workspaces
-        .filter((w) => w.id !== workspaceId)
-        .map((w) => w.id);
-      setCollapsed(allOtherIds);
-      void act({ type: "WORKSPACE_ACTIVATE", id: workspaceId });
-    }
+    setCollapsed((items) => toggleWorkspaceCollapse(items, workspaceId));
   };
   const currentWorkspace = view.config.workspaces.find((w) => w.id === currentWorkspaceId) || workspace;
   const workspaceMenuItems = (workspace: Workspace) => (
@@ -1160,7 +1145,7 @@ export default function App() {
                 <button onClick={() => { setAddMenuOpen(undefined); void act({ type: "TAB_CREATE_BLANK", workspaceId: workspace.id }); }}>{t("addBlankTab")}</button>
                 <button onClick={() => { setAddMenuOpen(undefined); void act({ type: "TAB_ADD", workspaceId: workspace.id }); }}>{t("addCurrentTab")}</button>
                 <button onClick={() => { setAddMenuOpen(undefined); setEditor({ kind: "shortcut", workspaceId: workspace.id }); }}>{t("addUrl")}</button>
-                {view.tabs.filter((t) => t.groupId === -1 && !t.pinned && !t.appId).map((t) => (
+                {sortTabsByRecentlyOpened(view.tabs.filter((t) => t.groupId === -1 && !t.pinned && !t.appId)).map((t) => (
                   <button title={t.url} key={t.id} onClick={() => {
                     setAddMenuOpen(undefined);
                     void act({ type: "TAB_ADD", workspaceId: workspace.id, tabId: t.id });
@@ -1326,7 +1311,7 @@ export default function App() {
                 onDragEnd={() => { setDraggingWorkspace(undefined); setDropPosition(undefined); }}
                 onContextMenu={(event) => openContextMenu(event, { kind: "workspace", id: item.id })}
               >
-                <button className="group-toggle" aria-expanded={isOpen} onClick={() => handleGroupToggle(item.id)}>
+                <button className="group-toggle" aria-expanded={isOpen} onClick={() => toggleWorkspace(item.id)}>
                   {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                   <span className="workspace-tag">
                     <span className={`dot ${item.color}${hasTabs ? "" : " is-inactive"}`} />
@@ -1499,12 +1484,43 @@ export default function App() {
             workspace={view.config.workspaces.find((w) => w.id === editor.workspaceId)!}
             existingUrls={view.config.shortcuts.filter((s) => s.workspaceId === editor.workspaceId).map((s) => s.url)}
             busy={busy} submit={bookmarkAction} close={close} />}
-          {editor.kind === "openBookmarks" && <div className="bookmark-open-list">
-            {!view.tabs.some((tab) => /^https?:/i.test(tab.url)) && <p className="muted">{t("bookmarkNoOpenTabs")}</p>}
-            {view.tabs.filter((tab) => /^https?:/i.test(tab.url)).map((tab) =>
-              <button type="button" key={tab.id} disabled={busy || view.config.shortcuts.some((s) => s.workspaceId === editor.workspaceId && s.url === tab.url)}
-                title={tab.url} onClick={() => void act({ type: "SHORTCUT_SAVE", workspaceId: editor.workspaceId, name: tab.title, url: tab.url, ...(tab.workspaceId === editor.workspaceId ? { tabId: tab.id } : {}) }, true)}>{tab.title}</button>)}
-          </div>}
+          {editor.kind === "openBookmarks" && (
+            <BookmarkOpenList
+              workspaceId={editor.workspaceId}
+              view={view}
+              busy={busy}
+              onSelect={(tab) =>
+                void act(
+                  {
+                    type: "SHORTCUT_SAVE",
+                    workspaceId: editor.workspaceId,
+                    name: tab.title || tab.url,
+                    url: tab.url,
+                    // 跨工作区或未分组的标签也带上 tabId，后台会把它移入目标工作区。
+                    ...(!tab.pinned && !tab.appId ? { tabId: tab.id } : {}),
+                  },
+                  true,
+                )
+              }
+              onSelectMany={async (tabs) => {
+                // 后台每个 SHORTCUT_SAVE 都可能移动标签并写 session，必须串行。
+                const done: number[] = [];
+                for (const tab of tabs) {
+                  const ok = await act({
+                    type: "SHORTCUT_SAVE",
+                    workspaceId: editor.workspaceId,
+                    name: tab.title || tab.url,
+                    url: tab.url,
+                    ...(!tab.pinned && !tab.appId ? { tabId: tab.id } : {}),
+                  });
+                  if (!ok) return done;
+                  done.push(tab.id);
+                }
+                setEditor(undefined);
+                return done;
+              }}
+            />
+          )}
           {editor.kind === "workspace" && (
             <form
               onSubmit={(e) =>

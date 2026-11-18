@@ -32,6 +32,7 @@ export function projectWorkspaceView(
       loading: t.status === "loading",
       pinned: t.pinned,
       groupId: t.groupId,
+      lastAccessed: t.lastAccessed,
       appId: Object.entries(opened).find(([key, id]) => key.startsWith(`${windowId}:app:`) && id === t.id)?.[0].slice(`${windowId}:app:`.length),
       workspaceId: bindings.find(
         (b) => b.windowId === windowId && b.groupId === t.groupId,

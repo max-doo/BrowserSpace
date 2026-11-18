@@ -203,7 +203,9 @@ export const zh = {
   restoreWorkspacesAction: "恢复工作区",
   restoreWorkspacesResult: "已恢复 {count} 个工作区。",
   bookmarkOpenTabs: "收藏已打开的页面",
+  bookmarkSearchTabs: "搜索已打开的页面",
   bookmarkInputUrl: "输入网址",
+  bookmarkAddSelected: "加入工作区",
 
   // 表单通用
   name: "名称",

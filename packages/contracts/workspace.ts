@@ -94,7 +94,26 @@ export type Tab = {
   appId?: string;
   /** 当前浏览器会话中与此标签关联的固定入口。 */
   shortcutId?: string;
+  /** 标签页最近访问或打开的时间戳（毫秒）。 */
+  lastAccessed?: number;
 };
+
+/**
+ * 按照最新打开/访问的顺序排序标签页（降序：最新打开排在最前面）。
+ * 优先按 lastAccessed 降序；若时间相同或未提供，则按 id 降序（后创建的 id 更大）。
+ */
+export function sortTabsByRecentlyOpened<T extends { id: number; lastAccessed?: number }>(
+  tabs: T[],
+): T[] {
+  return [...tabs].sort((a, b) => {
+    const timeA = a.lastAccessed ?? 0;
+    const timeB = b.lastAccessed ?? 0;
+    if (timeA !== timeB) {
+      return timeB - timeA;
+    }
+    return b.id - a.id;
+  });
+}
 export type SavedTab = {
   /** 按网址重建的待打开实例，不与同网址的已打开页面合并。 */
   restoreAsNewGroup?: boolean;
