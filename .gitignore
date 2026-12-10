@@ -3,3 +3,6 @@ dist/
 *.tsbuildinfo
 .impeccable/review/
 .playwright-mcp/
+.agents/
+.chrome-temp/
+promo-video/

@@ -124,8 +124,22 @@ Chrome 自带的标签页组虽然有所帮助，但关闭标签组意味着丢�
 ## 🚀 快速上手
 
 ### 步骤 1：安装扩展
-* **Windows x64 测试包**：运行 `BrowserSpace-<版本>-windows-x64-setup.exe`。它会安装本地组件，并将扩展解压到 `%LOCALAPPDATA%\BrowserSpace\ChromeExtension`。在 Chrome 打开 `chrome://extensions`，开启开发者模式，点击“加载已解压的扩展程序”，选择该目录。后续更新时运行新版安装包，再到扩展管理页点“重新加载”。
-* **开发者加载方式**：
+
+从 [GitHub Releases](../../releases) 页面下载最新版本的产物，按你的情况选择安装方式：
+
+* **方式 A：Windows 一键安装包（Windows 用户推荐）**
+  1. 下载 `BrowserSpace-<版本>-windows-x64-setup.exe` 并运行。它会安装本地开发服务联动组件，并将扩展解压到 `%LOCALAPPDATA%\BrowserSpace\ChromeExtension`；
+  2. 在 Chrome 地址栏打开 `chrome://extensions`，开启右上角“开发者模式”；
+  3. 点击“加载已解压的扩展程序”，选择上面的解压目录即可。
+
+  后续更新时运行新版安装包，再到扩展管理页点“重新加载”。
+
+* **方式 B：手动加载 zip 包（macOS / Linux 用户，或不想用安装包的 Windows 用户）**
+  1. 下载 `BrowserSpace-<版本>.zip` 并解压到任意目录；
+  2. 在 Chrome 打开 `chrome://extensions`，开启“开发者模式”；
+  3. 点击“加载已解压的扩展程序”，选择解压后的目录。
+
+* **方式 C：从源码构建（开发者）**
   1. 下载或克隆本仓库；
   2. 运行 `pnpm install && pnpm run build`；
   3. 在 Chrome 地址栏打开 `chrome://extensions` 并开启右上角“开发者模式”；
@@ -143,7 +157,7 @@ Chrome 自带的标签页组虽然有所帮助，但关闭标签组意味着丢�
 
 ## ⚙️ 本地组件安装说明（可选功能）
 
-Windows 测试包已为安装目录里的扩展注册本地组件。从源码加载扩展时，如需在工作区中启动和停止本机开发命令，可手动注册：
+Windows 一键安装包已为安装目录里的扩展注册本地组件。macOS / Linux 暂无本地组件（不影响标签与工作区管理功能）。Windows 上从 zip 或源码加载扩展时，如需在工作区中启动和停止本机开发命令，可手动注册：
 
 1. 确认已在 Chrome 中加载 BrowserSpace 扩展并复制其扩展 ID；
 2. 打开 Windows PowerShell，执行当前用户的单机安装脚本：
@@ -154,7 +168,17 @@ Windows 测试包已为安装目录里的扩展注册本地组件。从源码加
 
 > *注：本地组件仅支持 Windows，采用严格的回环地址（127.0.0.1）通信与受控 Windows Job 隔离，不上传任何代码或系统数据。*
 
-在已安装项目依赖、Go 和 NSIS 的 Windows x64 环境中，运行 `powershell -ExecutionPolicy Bypass -File .\installers\windows\build-setup.ps1` 可在 `dist` 生成测试包。若 `makensis.exe` 不在 PATH 中，通过 `-MakeNsis` 指定它的路径。
+在 Windows x64 环境中安装项目依赖、Go 和 NSIS 后，以下脚本可生成与 Releases 相同的发布产物：
+
+```powershell
+# 生成 Windows 一键安装包 dist\BrowserSpace-<版本>-windows-x64-setup.exe
+powershell -ExecutionPolicy Bypass -File .\installers\windows\build-setup.ps1
+
+# 生成手动加载用 zip 包 dist\BrowserSpace-<版本>.zip
+powershell -ExecutionPolicy Bypass -File .\scripts\build-extension-zip.ps1
+```
+
+若 `makensis.exe` 不在 PATH 中，给 `build-setup.ps1` 传入 `-MakeNsis` 指定它的路径。
 
 ---
 
