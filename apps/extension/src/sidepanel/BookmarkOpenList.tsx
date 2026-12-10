@@ -19,9 +19,22 @@ export function BookmarkOpenList({
   const { t } = useI18n();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
-  const candidateTabs = sortTabsByRecentlyOpened(
-    view.tabs.filter((tab) => /^https?:/i.test(tab.url)),
+  // 已加入当前工作区的标签不再出现在列表里：URL 已在收藏中，或已绑定收藏（页面跳转过）。
+  const bookmarkedUrls = new Set(
+    view.config.shortcuts
+      .filter((s) => s.workspaceId === workspaceId)
+      .map((s) => s.url),
   );
+  const candidateTabs = sortTabsByRecentlyOpened(
+    view.tabs.filter(
+      (tab) =>
+        /^https?:/i.test(tab.url) && !bookmarkedUrls.has(tab.url) && !tab.shortcutId,
+    ),
+  );
+  const workspaceName = (id?: string) =>
+    id && id !== workspaceId
+      ? view.config.workspaces.find((w) => w.id === id)
+      : undefined;
   const q = query.trim().toLocaleLowerCase();
   const filteredTabs = q
     ? candidateTabs.filter(
@@ -53,29 +66,23 @@ export function BookmarkOpenList({
           <p className="muted">{t("searchNoMatchingPages")}</p>
         ) : (
           filteredTabs.map((tab) => {
-            const alreadyBookmarked = view.config.shortcuts.some(
-              (s) => s.workspaceId === workspaceId && s.url === tab.url,
-            );
-            const selectable = !alreadyBookmarked && !tab.pinned && !tab.appId;
+            const other = workspaceName(tab.workspaceId);
+            const selectable = !tab.pinned && !tab.appId;
             const checked = selected.includes(tab.id);
             return (
               <div
                 key={tab.id}
-                className={`bookmark-open-item${alreadyBookmarked ? " is-disabled" : ""}`}
+                className="bookmark-open-item"
                 role="button"
-                tabIndex={alreadyBookmarked ? -1 : 0}
-                aria-disabled={busy || alreadyBookmarked}
-                title={
-                  alreadyBookmarked
-                    ? `${tab.title || tab.url} (${t("bookmarkAlreadyAdded")})`
-                    : `${tab.title || tab.url}\n${tab.url}`
-                }
+                tabIndex={0}
+                aria-disabled={busy}
+                title={`${tab.title || tab.url}\n${tab.url}`}
                 onClick={() => {
-                  if (busy || alreadyBookmarked) return;
+                  if (busy) return;
                   onSelect(tab);
                 }}
                 onKeyDown={(event) => {
-                  if (busy || alreadyBookmarked) return;
+                  if (busy) return;
                   if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
                     onSelect(tab);
@@ -100,9 +107,13 @@ export function BookmarkOpenList({
                 <span className="bookmark-open-title">
                   {tab.title || tab.url}
                 </span>
-                {alreadyBookmarked && (
-                  <span className="bookmark-open-badge">
-                    {t("bookmarkAlreadyAdded")}
+                {other && (
+                  <span
+                    className="bookmark-open-badge"
+                    title={t("bookmarkInOtherWorkspace", { name: other.name })}
+                  >
+                    <span className={`dot ${other.color}`} aria-hidden="true" />
+                    {other.name}
                   </span>
                 )}
               </div>

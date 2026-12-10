@@ -1050,8 +1050,11 @@ export class WorkspaceService {
         if (current.windowId !== windowId || current.groupId !== -1)
           throw new Error("标签分组已发生变化，请刷新后重试");
         await this.add(windowId, action.workspaceId, tabId, -1);
-        await this.activate(windowId, action.workspaceId);
-        await this.api.tabs.update(tabId, { active: true });
+        // 批量加入时仅最后一个（或显式 activate）才切换激活标签与工作区。
+        if (action.activate !== false) {
+          await this.activate(windowId, action.workspaceId);
+          await this.api.tabs.update(tabId, { active: true });
+        }
         break;
       }
       case "TAB_MOVE_WORKSPACE": {

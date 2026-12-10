@@ -206,6 +206,7 @@ export const zh = {
   bookmarkSearchTabs: "搜索已打开的页面",
   bookmarkInputUrl: "输入网址",
   bookmarkAddSelected: "加入工作区",
+  bookmarkInOtherWorkspace: "在「{name}」中，加入后会移入当前工作区",
 
   // 表单通用
   name: "名称",

@@ -991,6 +991,49 @@ main {
 .add-menu-content > button > svg {
   color: var(--muted);
 }
+.add-menu-tab-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 5px;
+  background: transparent;
+  text-align: left;
+  font-size: var(--font-body);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.add-menu-tab-row:hover { background: var(--menu-hover); }
+.add-menu-tab-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  flex: 0 0 auto;
+  cursor: pointer;
+}
+.add-menu-tab-row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.add-menu-tab-row .favicon,
+.add-menu-tab-row svg { flex-shrink: 0; color: var(--muted); }
+.add-menu-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+}
+.add-menu-footer > span { margin-right: auto; color: var(--muted); white-space: nowrap; }
 .local-apps {
   margin-top: 24px;
 }
@@ -1600,10 +1643,6 @@ dialog .check input { min-height: 18px; width: 18px; height: 18px; flex: 0 0 aut
   box-sizing: border-box;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-.bookmark-open-item.is-disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
 .bookmark-open-item input[type="checkbox"] {
   width: 16px;
   height: 16px;
@@ -1615,7 +1654,7 @@ dialog .check input { min-height: 18px; width: 18px; height: 18px; flex: 0 0 aut
   cursor: not-allowed;
 }
 .bookmark-open-list button:hover:not(:disabled),
-.bookmark-open-item:hover:not(.is-disabled) {
+.bookmark-open-item:hover {
   background: var(--surface-active);
   border-color: var(--line);
 }
@@ -1639,9 +1678,15 @@ dialog .check input { min-height: 18px; width: 18px; height: 18px; flex: 0 0 aut
 }
 .bookmark-open-badge {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--muted);
   font-size: var(--font-caption);
   white-space: nowrap;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .bookmark-folder-alert { display: flex; align-items: center; gap: 8px; color: var(--muted); margin: 6px 0; }
 

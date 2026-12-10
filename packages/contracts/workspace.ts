@@ -169,7 +169,7 @@ export type Action =
   | { type: "WORKSPACE_REMOVE"; id: string; closeTabs: boolean; deleteBookmarks?: boolean }
   | { type: "WORKSPACE_ACTIVATE"; id: string }
   | { type: "WORKSPACE_REORDER"; ids: string[] }
-  | { type: "TAB_ADD"; workspaceId: string; tabId?: number }
+  | { type: "TAB_ADD"; workspaceId: string; tabId?: number; activate?: boolean }
   | { type: "TAB_CREATE_BLANK"; workspaceId: string }
   | { type: "TAB_MOVE_WORKSPACE"; workspaceId: string; sourceWorkspaceId: string; tabId: number }
   | { type: "TAB_FOCUS"; tabId: number }
@@ -354,7 +354,7 @@ export function isAction(input: unknown): input is Action {
     WORKSPACE_REMOVE: ["id", "closeTabs", "deleteBookmarks"],
     WORKSPACE_ACTIVATE: ["id"],
     WORKSPACE_REORDER: ["ids"],
-    TAB_ADD: ["workspaceId", "tabId"],
+    TAB_ADD: ["workspaceId", "tabId", "activate"],
     TAB_CREATE_BLANK: ["workspaceId"],
     TAB_MOVE_WORKSPACE: ["workspaceId", "sourceWorkspaceId", "tabId"],
     TAB_FOCUS: ["tabId"],
@@ -425,7 +425,11 @@ export function isAction(input: unknown): input is Action {
         a.ids.every((id) => typeof id === "string")
       );
     case "TAB_ADD":
-      return str("workspaceId") && int("tabId", true);
+      return (
+        str("workspaceId") &&
+        int("tabId", true) &&
+        (a.activate === undefined || typeof a.activate === "boolean")
+      );
     case "TAB_CREATE_BLANK":
       return str("workspaceId");
     case "TAB_MOVE_WORKSPACE":

@@ -29,7 +29,7 @@ describe("BookmarkOpenList 收藏已打开的页面", () => {
     unboundGroups: [],
   };
 
-  it("正确过滤非 http/https 标签，并标记已收藏页面为 disabled", () => {
+  it("过滤非 http/https 标签和当前工作区已收藏的标签", () => {
     const html = renderToStaticMarkup(
       <BookmarkOpenList
         workspaceId="ws-1"
@@ -40,13 +40,51 @@ describe("BookmarkOpenList 收藏已打开的页面", () => {
       />
     );
 
-    // 应该渲染未收藏页面和已收藏页面，过滤 chrome://extensions
+    // 渲染未收藏页面；过滤 chrome:// 和已在当前工作区收藏的页面
     expect(html).toContain("未收藏页面");
-    expect(html).toContain("已收藏页面");
+    expect(html).not.toContain("已收藏页面");
     expect(html).not.toContain("内部页面");
+  });
 
-    // 已收藏页面应该是 is-disabled 并且含有已关联或已收藏提示，复选框禁用
-    expect(html).toMatch(/bookmark-open-item is-disabled[\s\S]*已收藏页面[\s\S]*已关联或已收藏/);
+  it("过滤已绑定收藏但 URL 已变的标签（shortcutId 边界）", () => {
+    const reboundView: View = {
+      ...baseView,
+      tabs: [
+        { id: 5, title: "绑定过的标签", url: "https://example.com/other", shortcutId: "sc-1", active: false, loading: false, pinned: false, groupId: -1 },
+        { id: 6, title: "普通标签", url: "https://example.com/plain", active: false, loading: false, pinned: false, groupId: -1 },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <BookmarkOpenList workspaceId="ws-1" view={reboundView} busy={false} onSelect={() => {}} onSelectMany={noopMany} />
+    );
+    expect(html).not.toContain("绑定过的标签");
+    expect(html).toContain("普通标签");
+  });
+
+  it("其他工作区的标签显示归属徽章", () => {
+    const otherView: View = {
+      ...baseView,
+      config: {
+        ...baseView.config,
+        workspaces: [
+          ...baseView.config.workspaces,
+          { id: "ws-2", name: "Reading", color: "green", createdAt: "", pageOrder: [] },
+        ],
+      },
+      tabs: [
+        { id: 7, title: "别的工作区标签", url: "https://example.com/x", workspaceId: "ws-2", active: false, loading: false, pinned: false, groupId: 3 },
+        { id: 8, title: "本工作区标签", url: "https://example.com/y", workspaceId: "ws-1", active: false, loading: false, pinned: false, groupId: 4 },
+        { id: 9, title: "未分组标签", url: "https://example.com/z", active: false, loading: false, pinned: false, groupId: -1 },
+      ],
+    };
+    const html = renderToStaticMarkup(
+      <BookmarkOpenList workspaceId="ws-1" view={otherView} busy={false} onSelect={() => {}} onSelectMany={noopMany} />
+    );
+    expect(html).toContain("Reading");
+    expect(html).toMatch(/bookmark-open-badge[\s\S]*?Reading/);
+    // 本工作区和未分组的行内不显示徽章（badge 紧跟 title 在同一 div 内）
+    expect(html).toMatch(/本工作区标签<\/span><\/div>/);
+    expect(html).toMatch(/未分组标签<\/span><\/div>/);
   });
 
   it("没有可收藏标签时显示空状态提示", () => {
@@ -160,9 +198,9 @@ describe("BookmarkOpenList 收藏已打开的页面", () => {
         onSelectMany={noopMany}
       />
     );
-    // 两个 http 标签各一个复选框；已收藏的禁用
+    // 已收藏的被过滤，只剩 1 个可选标签
     const checkboxes = html.match(/type="checkbox"/g) ?? [];
-    expect(checkboxes.length).toBe(2);
+    expect(checkboxes.length).toBe(1);
     expect(html).toContain("加入工作区");
     expect(html).toContain("已选择 0 项");
   });

@@ -421,6 +421,7 @@ export default function App() {
   }, [showHiddenMenu]);
   const [iconRevisions, setIconRevisions] = useState<Record<string, number>>({});
   const [addMenuOpen, setAddMenuOpen] = useState<string>();
+  const [addMenuSelected, setAddMenuSelected] = useState<number[]>([]);
   useEffect(() => {
     if (!addMenuOpen) return;
     const dismiss = (event: PointerEvent) => {
@@ -1137,7 +1138,10 @@ export default function App() {
             <button className="add-row" type="button"
               aria-expanded={addMenuOpen === workspace.id}
               aria-controls={`add-page-menu-${workspace.id}`}
-              onClick={() => setAddMenuOpen((open) => open === workspace.id ? undefined : workspace.id)}>
+              onClick={() => {
+                setAddMenuSelected([]);
+                setAddMenuOpen((open) => open === workspace.id ? undefined : workspace.id);
+              }}>
               <Icon name="plus" size={14} /><span>{t("addPage")}</span>
             </button>
             {addMenuOpen === workspace.id && (
@@ -1145,12 +1149,76 @@ export default function App() {
                 <button onClick={() => { setAddMenuOpen(undefined); void act({ type: "TAB_CREATE_BLANK", workspaceId: workspace.id }); }}>{t("addBlankTab")}</button>
                 <button onClick={() => { setAddMenuOpen(undefined); void act({ type: "TAB_ADD", workspaceId: workspace.id }); }}>{t("addCurrentTab")}</button>
                 <button onClick={() => { setAddMenuOpen(undefined); setEditor({ kind: "shortcut", workspaceId: workspace.id }); }}>{t("addUrl")}</button>
-                {sortTabsByRecentlyOpened(view.tabs.filter((t) => t.groupId === -1 && !t.pinned && !t.appId)).map((t) => (
-                  <button title={t.url} key={t.id} onClick={() => {
-                    setAddMenuOpen(undefined);
-                    void act({ type: "TAB_ADD", workspaceId: workspace.id, tabId: t.id });
-                  }}><TabIcon src={t.favicon} /><span>{t.title}</span></button>
-                ))}
+                {(() => {
+                  const addable = sortTabsByRecentlyOpened(view.tabs.filter((tab) => tab.groupId === -1 && !tab.pinned && !tab.appId));
+                  const selectedTabs = addable.filter((tab) => addMenuSelected.includes(tab.id));
+                  return (
+                    <>
+                      {addable.map((tab) => (
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          title={tab.url}
+                          key={tab.id}
+                          className="add-menu-tab-row"
+                          onClick={() => {
+                            setAddMenuOpen(undefined);
+                            void act({ type: "TAB_ADD", workspaceId: workspace.id, tabId: tab.id });
+                          }}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              setAddMenuOpen(undefined);
+                              void act({ type: "TAB_ADD", workspaceId: workspace.id, tabId: tab.id });
+                            }
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            aria-label={`${t("bookmarkSelect")} ${tab.title || tab.url}`}
+                            checked={addMenuSelected.includes(tab.id)}
+                            onClick={(event) => event.stopPropagation()}
+                            onChange={(event) =>
+                              setAddMenuSelected((old) =>
+                                event.target.checked
+                                  ? [...old, tab.id]
+                                  : old.filter((id) => id !== tab.id),
+                              )
+                            }
+                          />
+                          <TabIcon src={tab.favicon} /><span>{tab.title}</span>
+                        </div>
+                      ))}
+                      {selectedTabs.length > 0 && (
+                        <div className="add-menu-footer">
+                          <span>{t("bookmarkSelected", { count: selectedTabs.length })}</span>
+                          <button
+                            type="button"
+                            className="primary"
+                            disabled={busy}
+                            onClick={() => {
+                              setAddMenuOpen(undefined);
+                              void (async () => {
+                                // 串行：每个 TAB_ADD 会移动分组；仅最后一个切激活。
+                                for (const [i, tab] of selectedTabs.entries()) {
+                                  const ok = await act({
+                                    type: "TAB_ADD",
+                                    workspaceId: workspace.id,
+                                    tabId: tab.id,
+                                    activate: i === selectedTabs.length - 1,
+                                  });
+                                  if (!ok) return;
+                                }
+                              })();
+                            }}
+                          >
+                            {t("bookmarkAddSelected")}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             )}
           </div>

@@ -208,6 +208,7 @@ export const en: Record<TranslationKey, string> = {
   bookmarkSearchTabs: "Search open tabs",
   bookmarkInputUrl: "Enter URL",
   bookmarkAddSelected: "Add to workspace",
+  bookmarkInOtherWorkspace: "In “{name}”; adding moves it to this workspace",
 
   // Form common
   name: "Name",
