@@ -6,6 +6,7 @@
 深度融合 Chrome 原生标签组 · 智能休眠与一键还原 · 常用入口常驻 · 本地开发服务联动
 
 [![Manifest V3](https://img.shields.io/badge/Chrome%20Extension-Manifest%20V3-blue?logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/intro/)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/gpoahokcbbpjnbmggoblbnpoflalambn)
 [![Chrome 116+](https://img.shields.io/badge/Chrome-116%2B-success?logo=googlechrome&logoColor=white)](https://www.google.com/chrome/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#系统要求)
@@ -125,21 +126,22 @@ Chrome 自带的标签页组虽然有所帮助，但关闭标签组意味着丢�
 
 ### 步骤 1：安装扩展
 
-从 [GitHub Releases](../../releases) 页面下载最新版本的产物，按你的情况选择安装方式：
+* **方式 A：Chrome 应用商店（推荐）**
+  直接从 [Chrome Web Store](https://chromewebstore.google.com/detail/gpoahokcbbpjnbmggoblbnpoflalambn) 安装，自动更新，无需开启开发者模式。
 
-* **方式 A：Windows 一键安装包（Windows 用户推荐）**
-  1. 下载 `BrowserSpace-<版本>-windows-x64-setup.exe` 并运行。它会安装本地开发服务联动组件，并将扩展解压到 `%LOCALAPPDATA%\BrowserSpace\ChromeExtension`；
+* **方式 B：Windows 一键安装包（需要本地开发服务联动时）**
+  1. 从 [GitHub Releases](../../releases) 下载 `BrowserSpace-<版本>-windows-x64-setup.exe` 并运行。它会安装本地开发服务联动组件，并将扩展解压到 `%LOCALAPPDATA%\BrowserSpace\ChromeExtension`；
   2. 在 Chrome 地址栏打开 `chrome://extensions`，开启右上角“开发者模式”；
   3. 点击“加载已解压的扩展程序”，选择上面的解压目录即可。
 
   后续更新时运行新版安装包，再到扩展管理页点“重新加载”。
 
-* **方式 B：手动加载 zip 包（macOS / Linux 用户，或不想用安装包的 Windows 用户）**
+* **方式 C：手动加载 zip 包（macOS / Linux 用户，或不想用安装包的 Windows 用户）**
   1. 下载 `BrowserSpace-<版本>.zip` 并解压到任意目录；
   2. 在 Chrome 打开 `chrome://extensions`，开启“开发者模式”；
   3. 点击“加载已解压的扩展程序”，选择解压后的目录。
 
-* **方式 C：从源码构建（开发者）**
+* **方式 D：从源码构建（开发者）**
   1. 下载或克隆本仓库；
   2. 运行 `pnpm install && pnpm run build`；
   3. 在 Chrome 地址栏打开 `chrome://extensions` 并开启右上角“开发者模式”；
@@ -157,9 +159,9 @@ Chrome 自带的标签页组虽然有所帮助，但关闭标签组意味着丢�
 
 ## ⚙️ 本地组件安装说明（可选功能）
 
-Windows 一键安装包已为安装目录里的扩展注册本地组件。macOS / Linux 暂无本地组件（不影响标签与工作区管理功能）。Windows 上从 zip 或源码加载扩展时，如需在工作区中启动和停止本机开发命令，可手动注册：
+Windows 一键安装包已为安装目录里的扩展注册本地组件。macOS / Linux 暂无本地组件（不影响标签与工作区管理功能）。商店版、zip 或源码加载的扩展如需在工作区中启动和停止本机开发命令，可手动注册：
 
-1. 确认已在 Chrome 中加载 BrowserSpace 扩展并复制其扩展 ID；
+1. 复制扩展 ID：商店版为 `gpoahokcbbpjnbmggoblbnpoflalambn`；手动加载的版本在 `chrome://extensions` 页面查看；
 2. 打开 Windows PowerShell，执行当前用户的单机安装脚本：
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\installers\windows\install.ps1 -ExtensionId 你的扩展ID
