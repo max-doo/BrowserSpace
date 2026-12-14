@@ -136,6 +136,8 @@ Chrome 自带的标签页组虽然有所帮助，但关闭标签组意味着丢�
   2. 从 [GitHub Releases](../../releases) 下载并运行 `BrowserSpace-LocalHost-<版本>-windows-x64-setup.exe`。它只安装本地服务并注册商店版扩展 ID，不会改动扩展；
   3. 重新打开 BrowserSpace 侧栏即可。
 
+  直接下载：[BrowserSpace-LocalHost-windows-x64-setup.exe](https://github.com/max-doo/BrowserSpace/releases/latest/download/BrowserSpace-LocalHost-windows-x64-setup.exe)
+
 * **方式 C：Windows 完整安装包（仅在无法访问 Chrome 应用商店时使用）**
   1. 从 [GitHub Releases](../../releases) 下载 `BrowserSpace-<版本>-windows-x64-setup.exe` 并运行。它会安装本地开发服务联动组件，并将扩展解压到 `%LOCALAPPDATA%\BrowserSpace\ChromeExtension`；
   2. 在 Chrome 地址栏打开 `chrome://extensions`，开启右上角“开发者模式”；

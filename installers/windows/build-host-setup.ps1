@@ -23,7 +23,10 @@ try {
   $output = Join-Path $projectRoot "dist\BrowserSpace-LocalHost-$($manifest.version)-windows-x64-setup.exe"
   & $compiler /WX /INPUTCHARSET UTF8 "/DSETUP_OUTPUT=$output" "/DSETUP_EXTENSION_ID=$ExtensionId" (Join-Path $PSScriptRoot 'setup-host.nsi')
   if ($LASTEXITCODE -ne 0) { throw 'NSIS build failed.' }
+  $stable = Join-Path $projectRoot 'dist\BrowserSpace-LocalHost-windows-x64-setup.exe'
+  Copy-Item -LiteralPath $output -Destination $stable -Force
   Get-Item -LiteralPath $output
+  Get-Item -LiteralPath $stable
 } finally {
   Pop-Location
 }

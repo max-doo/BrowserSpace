@@ -37,6 +37,9 @@ Section "BrowserSpace Local Host"
   Pop $0
   Pop $1
   ${If} $0 != "0"
+    FileOpen $9 "$TEMP\BrowserSpace-LocalHost-install.log" w
+    FileWrite $9 "exit=$0$\r$\n$1"
+    FileClose $9
     DetailPrint "$1"
     DetailPrint "本地服务安装失败。"
     SetErrorLevel 1

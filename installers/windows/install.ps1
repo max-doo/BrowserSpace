@@ -41,8 +41,11 @@ New-Item -ItemType Directory -Path $installRoot -Force | Out-Null
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 & icacls.exe $installRoot '/inheritance:r' '/grant:r' "*${identity}:(OI)(CI)F" '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
 if ($LASTEXITCODE -ne 0) { throw '无法设置本地数据目录权限' }
-# 版本目录允许更新二进制而不覆盖仍在运行的旧 manager。
-$hash = (Get-FileHash -LiteralPath $sourceBinary -Algorithm SHA256).Hash.Substring(0,16).ToLowerInvariant()
+# 版本目录允许更新二进制而不覆盖仍在运行的旧 manager；用 .NET 计算，避免依赖 Get-FileHash。
+$sha256 = [System.Security.Cryptography.SHA256]::Create()
+try { $digest = $sha256.ComputeHash([System.IO.File]::ReadAllBytes($sourceBinary)) }
+finally { $sha256.Dispose() }
+$hash = (-join ($digest | ForEach-Object { $_.ToString('x2') })).Substring(0,16)
 $versionDirectory = Join-Path $installRoot $hash
 New-Item -ItemType Directory -Path $versionDirectory -Force | Out-Null
 $targetBinary = Join-Path $versionDirectory 'workspace-local-host.exe'

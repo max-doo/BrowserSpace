@@ -136,6 +136,8 @@ Manage local web development projects right inside your workspaces:
   2. Download and run `BrowserSpace-LocalHost-<version>-windows-x64-setup.exe` from [GitHub Releases](../../releases). It installs only the local service and registers it for the store build, without touching the extension;
   3. Reopen the BrowserSpace side panel.
 
+  Direct download: [BrowserSpace-LocalHost-windows-x64-setup.exe](https://github.com/max-doo/BrowserSpace/releases/latest/download/BrowserSpace-LocalHost-windows-x64-setup.exe)
+
 * **Option C: Windows Full Installer (only if you cannot access the Chrome Web Store)**  
   1. Download and run `BrowserSpace-<version>-windows-x64-setup.exe` from [GitHub Releases](../../releases). It installs the local dev service host component and extracts the extension to `%LOCALAPPDATA%\BrowserSpace\ChromeExtension`;
   2. Open `chrome://extensions` in Chrome and turn on **Developer mode** in the top-right corner;
