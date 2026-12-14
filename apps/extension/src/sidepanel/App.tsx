@@ -233,6 +233,17 @@ function openPrivacyPolicy() {
   window.open("privacy.html", "_blank", "noopener,noreferrer");
 }
 
+const LOCAL_HOST_RELEASES_URL =
+  "https://github.com/max-doo/BrowserSpace/releases/latest";
+
+function openLocalHostDownload() {
+  if (extension) {
+    void chrome.tabs.create({ url: LOCAL_HOST_RELEASES_URL });
+    return;
+  }
+  window.open(LOCAL_HOST_RELEASES_URL, "_blank", "noopener,noreferrer");
+}
+
 function PrivacyGate({ onStart }: { onStart: () => void }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
@@ -637,9 +648,15 @@ export default function App() {
   const hostRecovery = hostError && (
     <div className="error" role="alert">
       <p>{hostError}</p>
-      <button onClick={() => void loadApps()}>{t("reconnect")}</button>
+      <div className="settings-actions">
+        <button onClick={() => void loadApps()}>{t("reconnect")}</button>
+        <button type="button" onClick={openLocalHostDownload}>
+          {t("downloadLocalHost")}
+        </button>
+      </div>
+      <p className="muted">{t("localHostRequirement")}</p>
       <details>
-        <summary>{t("installLocalHost")}</summary>
+        <summary>{t("localHostAlreadyInstalled")}</summary>
         <p>{t("installFromRepoRoot")}</p>
         <code className="install-command">{installCommand}</code>
         <button onClick={() => void navigator.clipboard.writeText(installCommand)
@@ -1790,6 +1807,22 @@ export default function App() {
                     />
                   </label>
                 </div>
+              </div>
+              <div className="settings-section">
+                <h3>{t("localApps")}</h3>
+                <p>{t("localHostSettingsDesc")}</p>
+                <div className="settings-actions">
+                  <button type="button" onClick={openLocalHostDownload}>
+                    {t("downloadLocalHost")}
+                  </button>
+                </div>
+                <details>
+                  <summary>{t("localHostAlreadyInstalled")}</summary>
+                  <p>{t("installFromRepoRoot")}</p>
+                  <code className="install-command">{installCommand}</code>
+                  <button onClick={() => void navigator.clipboard.writeText(installCommand)
+                    .catch((e: Error) => setError(e.message))}>{t("copyInstallCommand")}</button>
+                </details>
               </div>
               <div className="settings-section">
                 <h3>{t("privacy")}</h3>
